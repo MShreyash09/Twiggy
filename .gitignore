@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+data/
+*.sqlite*
+.env*
+!.env.example
+coverage/
+playwright-report/
+test-results/
+tmp/pdfs/
+output/*.zip
+*.log
+problem statement.txt
+twiggy_genie_v1 dataset/*.csv

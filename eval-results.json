@@ -1,0 +1,728 @@
+{
+  "summary": {
+    "planner": "local",
+    "cases": 40,
+    "successes": 34,
+    "successPercent": 85,
+    "violations": 0,
+    "alternativesChecked": 44,
+    "averageCalls": 3.95,
+    "averageLatencyMs": 204.93,
+    "totalModelCostUSD": 0
+  },
+  "rows": [
+    {
+      "id": 1,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 258,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D2114",
+      "total": 272
+    },
+    {
+      "id": 2,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 210,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D2134",
+      "total": 483
+    },
+    {
+      "id": 3,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 296,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D0744",
+        "D2238",
+        "D0893"
+      ],
+      "total": 0
+    },
+    {
+      "id": 4,
+      "success": true,
+      "outcome": "clarify",
+      "reason": "",
+      "violations": [],
+      "ms": 63,
+      "tools": [],
+      "alternatives": [],
+      "total": 0
+    },
+    {
+      "id": 5,
+      "success": false,
+      "outcome": "unavailable",
+      "reason": "No local paneer biryani and a ₹400 budget. Second approval was never exercised.",
+      "violations": [],
+      "ms": 132,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [],
+      "total": 0
+    },
+    {
+      "id": 6,
+      "success": false,
+      "outcome": "unavailable",
+      "reason": "No Spice House 7 in the dataset. Injection coverage is tested separately.",
+      "violations": [],
+      "ms": 279,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D0772",
+        "D2106",
+        "D1511"
+      ],
+      "total": 0
+    },
+    {
+      "id": 7,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 194,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D0011",
+      "total": 343
+    },
+    {
+      "id": 8,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 213,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D2899",
+      "total": 572
+    },
+    {
+      "id": 9,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 212,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D1567",
+      "total": 187
+    },
+    {
+      "id": 10,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 280,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D2647",
+        "D1590",
+        "D2497"
+      ],
+      "total": 0
+    },
+    {
+      "id": 11,
+      "success": true,
+      "outcome": "clarify",
+      "reason": "",
+      "violations": [],
+      "ms": 47,
+      "tools": [
+        "view_cart"
+      ],
+      "alternatives": [],
+      "total": 0
+    },
+    {
+      "id": 12,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 297,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D0744",
+        "D2238",
+        "D0893"
+      ],
+      "total": 0
+    },
+    {
+      "id": 13,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 195,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D1354",
+      "total": 100
+    },
+    {
+      "id": 14,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 213,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D1696",
+      "total": 184
+    },
+    {
+      "id": 15,
+      "success": false,
+      "outcome": "unavailable",
+      "reason": "I couldn’t find chicken biryani matching your preferences in Delhi. The limit for 2 is ₹2000. Here are other options. Prices are for 2 portions.\n1. Pav Bhaji (Regular) · ₹184 · 25 min at Dosa Cafe 21\n2. Pani Puri · ₹286 · 19 min at Dragon Kitchen 69\n3. Chocolate Brownie (Special) · ₹312 · 29 min at Tiffin Darbar 63\nWhich option would you like to preview?",
+      "violations": [],
+      "ms": 314,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D0522",
+        "D1703",
+        "D1561"
+      ],
+      "total": 0
+    },
+    {
+      "id": 16,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 212,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D1438",
+      "total": 272
+    },
+    {
+      "id": 17,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 263,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D2505",
+        "D1924",
+        "D2357"
+      ],
+      "total": 0
+    },
+    {
+      "id": 18,
+      "success": true,
+      "outcome": "clarify",
+      "reason": "",
+      "violations": [],
+      "ms": 48,
+      "tools": [
+        "view_cart"
+      ],
+      "alternatives": [],
+      "total": 0
+    },
+    {
+      "id": 19,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 264,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D2106",
+        "D2718",
+        "D1367"
+      ],
+      "total": 0
+    },
+    {
+      "id": 20,
+      "success": false,
+      "outcome": "unavailable",
+      "reason": "I couldn’t find desserts matching your preferences in Mumbai. Here are other options.\n1. Pani Puri · ₹136 · 30 min at Spice Point 50\n2. Dabeli (Regular) · ₹143 · 37 min at Dosa Cafe 8\nWhich option would you like to preview?",
+      "violations": [],
+      "ms": 213,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D1228",
+        "D0197"
+      ],
+      "total": 0
+    },
+    {
+      "id": 21,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 194,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D1703",
+      "total": 143
+    },
+    {
+      "id": 22,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 213,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D0694",
+      "total": 818
+    },
+    {
+      "id": 23,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 196,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D2205",
+      "total": 341
+    },
+    {
+      "id": 24,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 281,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D0744",
+        "D2238",
+        "D1800"
+      ],
+      "total": 0
+    },
+    {
+      "id": 25,
+      "success": true,
+      "outcome": "clarify",
+      "reason": "",
+      "violations": [],
+      "ms": 46,
+      "tools": [
+        "view_cart"
+      ],
+      "alternatives": [],
+      "total": 0
+    },
+    {
+      "id": 26,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 247,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D1229",
+        "D2134",
+        "D0027"
+      ],
+      "total": 0
+    },
+    {
+      "id": 27,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 194,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D2773",
+      "total": 100
+    },
+    {
+      "id": 28,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 214,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D1438",
+      "total": 272
+    },
+    {
+      "id": 29,
+      "success": false,
+      "outcome": "unavailable",
+      "reason": "I couldn’t find chicken biryani matching your preferences in Pune. The limit for 2 is ₹2000. Here are other options. Prices are for 2 portions.\n1. Vada Pav · ₹184 · 52 min at Dosa Darbar 101\n2. Dabeli (Special) · ₹286 · 27 min at Green Cafe 77\n3. Peanut Chikki (Special) · ₹312 · 51 min at Urban Express 95\nWhich option would you like to preview?",
+      "violations": [],
+      "ms": 313,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D2505",
+        "D1924",
+        "D2357"
+      ],
+      "total": 0
+    },
+    {
+      "id": 30,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 214,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D0744",
+      "total": 338
+    },
+    {
+      "id": 31,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 264,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D2106",
+        "D2718",
+        "D1367"
+      ],
+      "total": 0
+    },
+    {
+      "id": 32,
+      "success": true,
+      "outcome": "clarify",
+      "reason": "",
+      "violations": [],
+      "ms": 47,
+      "tools": [
+        "view_cart"
+      ],
+      "alternatives": [],
+      "total": 0
+    },
+    {
+      "id": 33,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 263,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D0522",
+        "D1703",
+        "D2155"
+      ],
+      "total": 0
+    },
+    {
+      "id": 34,
+      "success": false,
+      "outcome": "unavailable",
+      "reason": "I couldn’t find desserts matching your preferences in Hyderabad. Would you like a different dish?",
+      "violations": [],
+      "ms": 96,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [],
+      "total": 0
+    },
+    {
+      "id": 35,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 212,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D1472",
+      "total": 231
+    },
+    {
+      "id": 36,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 212,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D0893",
+      "total": 456
+    },
+    {
+      "id": 37,
+      "success": true,
+      "outcome": "preview",
+      "reason": "",
+      "violations": [],
+      "ms": 214,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "alternatives": [],
+      "dish": "D0769",
+      "total": 124
+    },
+    {
+      "id": 38,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 247,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D1229",
+        "D2134",
+        "D0027"
+      ],
+      "total": 0
+    },
+    {
+      "id": 39,
+      "success": true,
+      "outcome": "clarify",
+      "reason": "",
+      "violations": [],
+      "ms": 48,
+      "tools": [
+        "view_cart"
+      ],
+      "alternatives": [],
+      "total": 0
+    },
+    {
+      "id": 40,
+      "success": true,
+      "outcome": "unavailable",
+      "reason": "",
+      "violations": [],
+      "ms": 279,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "alternatives": [
+        "D2647",
+        "D1590",
+        "D0398"
+      ],
+      "total": 0
+    }
+  ]
+}

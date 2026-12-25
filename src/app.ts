@@ -1,0 +1,238 @@
+import express, { type Request, type Response, type NextFunction } from 'express'
+import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+import { z } from 'zod'
+import { openStore } from './infra/store.ts'
+import { Accounts, digest } from './infra/auth.ts'
+import { Catalog } from './domain/catalog.ts'
+import { Checkout } from './domain/checkout.ts'
+import { RuleError, requireRule } from './domain/policy.ts'
+import { operations } from './commerce.ts'
+import { handleMcp } from './mcp/server.ts'
+import { connect } from './mcp/client.ts'
+import { Genie, emptyUsage, type Conversation } from './agent/genie.ts'
+import { LocalPlanner, type Planner } from './agent/planner.ts'
+import {
+  tools,
+  loginSchema,
+  signupSchema,
+  profileSchema,
+  type ChatEvent,
+  type Tool,
+  type User,
+} from './contracts.ts'
+
+type Settings = {
+  file?: string
+  port?: number
+  host?: string
+  origin?: string
+  now?: () => number
+  planner?: Planner
+}
+type Auth = { user: User; token: string }
+function stream(res: Response) {
+  res.set({
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    'X-Accel-Buffering': 'no',
+  })
+  res.flushHeaders()
+  return (value: unknown) => res.write('data: ' + JSON.stringify(value) + '\n\n')
+}
+
+export async function start(options: Settings = {}) {
+  const db = openStore(options.file ?? ':memory:')
+  const now = options.now ?? Date.now
+  const accounts = new Accounts(db, now)
+  const catalog = new Catalog(db, now)
+  const checkout = new Checkout(db, catalog, now)
+  const ops = operations(catalog, checkout)
+  const planner = options.planner ?? new LocalPlanner()
+  const sessions = new Map<string, Conversation>()
+  const busy = new Set<string>()
+  const attempts = new Map<string, { reset: number; count: number }>()
+  const app = express()
+  let url: string
+  app.disable('x-powered-by')
+  app.use((req, res, next) => {
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy':
+        "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    })
+    const origin = req.get('Origin')
+    if (origin && ![url, url.replace('127.0.0.1', 'localhost'), options.origin].includes(origin)) {
+      res.status(403).json({ code: 'ORIGIN', message: 'Origin is not allowed.' })
+      return
+    }
+    next()
+  })
+  app.use(express.json({ limit: '32kb' }))
+  app.get('/health', (_req, res) =>
+    res.json({ ok: true, planner: planner instanceof LocalPlanner ? 'local' : 'gemini' }),
+  )
+  app.use(['/api/auth', '/api/eval/token'], (req, res, next) => {
+    const ip = req.ip ?? 'local'
+    const nowMs = now()
+    for (const [key, value] of attempts) if (value.reset <= nowMs) attempts.delete(key)
+    const bucket = attempts.get(ip) ?? { reset: nowMs + 60000, count: 0 }
+    attempts.set(ip, bucket)
+    requireRule(++bucket.count <= 100, 'LIMIT', 'Slow down and try again in a minute.', 429)
+    next()
+  })
+  app.post('/api/eval/token', async (req, res) => {
+    res.json(await accounts.create(profileSchema.parse(req.body)))
+  })
+  app.post('/api/auth/signup', async (req, res) => {
+    const body = signupSchema.parse(req.body)
+    res.status(201).json(await accounts.create(body.profile, body))
+  })
+  app.post('/api/auth/login', async (req, res) => {
+    const body = loginSchema.parse(req.body)
+    res.json(await accounts.login(body.email, body.password))
+  })
+  app.use(['/api', '/mcp'], (req, res, next) => {
+    const token = /^Bearer ([A-Za-z0-9_-]+)$/i.exec(req.get('Authorization') ?? '')?.[1] ?? ''
+    res.locals.auth = { token, user: accounts.resolve(token) }
+    next()
+  })
+  app.post('/mcp', (req, res) => handleMcp(req, res, res.locals.auth.user, ops))
+  app.all('/mcp', (_req, res) => {
+    res.set('Allow', 'POST').sendStatus(405)
+  })
+  app.get('/api/profile', (_req, res) => res.json(res.locals.auth.user.profile))
+  app.put('/api/profile', (req, res) => {
+    const profile = profileSchema.parse(req.body)
+    const { token, user }: Auth = res.locals.auth
+    accounts.update(user, profile)
+    sessions.delete(digest(token))
+    res.json(profile)
+  })
+  app.post('/api/auth/logout', (_req, res) => {
+    const { token } = res.locals.auth
+    accounts.logout(token)
+    sessions.delete(digest(token))
+    res.sendStatus(204)
+  })
+  function rest(name: Tool) {
+    return (req: Request, res: Response) => {
+      const args = req.method === 'GET' ? req.params : (req.body ?? {})
+      res.json(tools[name].output.parse(ops[name](res.locals.auth.user, tools[name].input.parse(args))))
+    }
+  }
+  app.post('/api/restaurants/search', rest('search_restaurants'))
+  app.get('/api/restaurants/:restaurant_id/menu', rest('get_menu'))
+  app.get('/api/cart', rest('view_cart'))
+  app.post('/api/cart', rest('add_to_cart'))
+  app.post('/api/orders/preview', rest('preview_order'))
+  app.post('/api/orders', rest('place_order'))
+  app.get('/api/orders/latest', rest('track_order'))
+  app.get('/api/orders/:order_id', rest('track_order'))
+  app.post('/api/orders/cancel', rest('cancel_order'))
+  app.get('/api/orders/:order_id/events', (req, res) => {
+    const { user, token }: Auth = res.locals.auth
+    const id = z.uuid().parse(req.params.order_id)
+    let last = checkout.track(user, id)
+    const push = stream(res)
+    push(last)
+    if (['DELIVERED', 'CANCELLED'].includes(last.status)) return void res.end()
+    const timer = setInterval(() => {
+      try {
+        const order = checkout.track(accounts.resolve(token), id)
+        if (order.status !== last.status) {
+          push(order)
+          last = order
+        }
+        if (['DELIVERED', 'CANCELLED'].includes(last.status)) res.end()
+      } catch {
+        res.end()
+      }
+    }, 1000)
+    res.on('close', () => clearInterval(timer))
+  })
+  app.delete('/api/chat', (_req, res) => {
+    const key = digest(res.locals.auth.token)
+    requireRule(!busy.has(key), 'BUSY', 'Wait for the current reply.')
+    sessions.delete(key)
+    res.sendStatus(204)
+  })
+  app.post('/api/chat', async (req, res) => {
+    const { text } = z.strictObject({ text: z.string().trim().min(1).max(600) }).parse(req.body)
+    const { token, user }: Auth = res.locals.auth
+    const key = digest(token)
+    requireRule(!busy.has(key), 'BUSY', 'Wait for the current reply.')
+    busy.add(key)
+    for (const [id, s] of sessions) if (now() - s.lastSeen > 3600000) sessions.delete(id)
+    const state = sessions.get(key) ?? { lastSeen: now() }
+    state.lastSeen = now()
+    sessions.set(key, state)
+    const emit: (e: ChatEvent) => void = stream(res)
+    try {
+      const mcp = await connect(url + '/mcp', token, emit)
+      try {
+        const agent = new Genie(mcp.port, planner, state, user.profile)
+        const reply = await agent.run(text)
+        for (const part of reply.text.match(/[\s\S]{1,20}/gu) ?? []) {
+          emit({ type: 'text', text: part })
+          await delay(12)
+        }
+        emit({ type: 'done', reply, usage: agent.usage })
+      } finally {
+        await mcp.close()
+      }
+    } catch (err) {
+      state.pending = undefined
+      state.cancelId = undefined
+      console.error(
+        'Chat request failed',
+        err instanceof Error ? err.name : 'unknown',
+        (err as { status?: number })?.status ?? '',
+      )
+      emit({
+        type: 'done',
+        reply: {
+          outcome: 'error',
+          text: 'I couldn’t finish that request. Review your cart and latest order before retrying.',
+        },
+        usage: emptyUsage(),
+      })
+    } finally {
+      busy.delete(key)
+      res.end()
+    }
+  })
+  app.use(express.static('dist'))
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (res.headersSent) return void res.end()
+    if (err instanceof RuleError) {
+      if (err.status === 401) res.set('WWW-Authenticate', 'Bearer')
+      return void res.status(err.status).json({ code: err.code, message: err.message })
+    }
+    if (err instanceof z.ZodError)
+      return void res.status(400).json({
+        code: 'INVALID',
+        message: err.issues.map((i) => i.path.join('.') + ' ' + i.message).join(', '),
+      })
+    if (err instanceof SyntaxError || (err as { status?: number })?.status === 413)
+      return void res.status(400).json({ message: 'Invalid body.' })
+    console.error('Unexpected request error', err instanceof Error ? err.name : 'unknown')
+    res.status(500).json({ message: 'Request failed.' })
+  })
+  const server = app.listen(options.port ?? 0, options.host ?? '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Missing HTTP port')
+  url = 'http://127.0.0.1:' + address.port
+  return {
+    url,
+    db,
+    close: async () => {
+      const done = new Promise<void>((resolve) => server.close(() => resolve()))
+      server.closeAllConnections()
+      await done
+      db.close()
+    },
+  }
+}

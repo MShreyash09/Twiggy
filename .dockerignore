@@ -1,0 +1,13 @@
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!index.html
+!src/
+!src/**
+!web/
+!web/**
+!twiggy_genie_v1 dataset/
+twiggy_genie_v1 dataset/*
+!twiggy_genie_v1 dataset/restaurants.json
+!twiggy_genie_v1 dataset/dishes.json
