@@ -1,0 +1,119 @@
+import { after, before, beforeEach, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { start, user } from '../scripts/harness.ts'
+import { GeminiPlanner } from '../src/agent/gemini.ts'
+import { menu } from '../src/agent/menu.ts'
+import { checkWording } from '../src/agent/wording.ts'
+import { plannerFromEnv } from '../src/config.ts'
+import { dataset } from '../src/infra/store.ts'
+
+type Call = { contents: { role: string; parts: { text: string }[] }[]; tools?: unknown }
+let model: Server
+let app: Awaited<ReturnType<typeof start>>
+let calls: Call[] = []
+let plan: Record<string, unknown> = {}
+let line = ''
+let status = 200
+before(async () => {
+  model = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    // Port scanners on development machines send bodyless requests.
+    if (req.method !== 'POST') return void res.end()
+    const call: Call = JSON.parse(body)
+    calls.push(call)
+    const part = call.tools ? { functionCall: { name: 'plan_meal', args: plan } } : { text: line }
+    res.writeHead(status, { 'Content-Type': 'application/json' })
+    res.end(
+      JSON.stringify(
+        status === 200
+          ? {
+              candidates: [{ content: { role: 'model', parts: [part] } }],
+              usageMetadata: { promptTokenCount: 10, totalTokenCount: 15 },
+            }
+          : { error: { code: status, message: 'unavailable' } },
+      ),
+    )
+  })
+  await new Promise<void>((resolve) => model.listen(0, '127.0.0.1', resolve))
+  process.env.GOOGLE_GEMINI_BASE_URL = 'http://127.0.0.1:' + (model.address() as AddressInfo).port
+  app = await start({ planner: new GeminiPlanner('test-key'), llmDailyLimit: 30 })
+})
+after(async () => {
+  delete process.env.GOOGLE_GEMINI_BASE_URL
+  await app.close()
+  model.close()
+})
+beforeEach(() => {
+  calls = []
+  status = 200
+})
+
+test('a key enables Gemini unless PLANNER=local', () => {
+  assert.equal(plannerFromEnv({}), undefined)
+  assert.equal(plannerFromEnv({ GEMINI_API_KEY: 'k', PLANNER: 'local' }), undefined)
+  assert.ok(plannerFromEnv({ GEMINI_API_KEY: 'k' }))
+  assert.throws(() => plannerFromEnv({ PLANNER: 'gemini' }))
+})
+test('the prompt menu matches the dataset', () => {
+  const names = (dataset('dishes') as { name: string }[]).map((d) => d.name.split(' (')[0])
+  assert.deepEqual([...menu].sort(), [...new Set(names)].sort())
+})
+test('model wording leads the reply while facts, address and approval stay in code', async () => {
+  const a = await user(app.url, { address: '12 Secret Lane' })
+  plan = { action: 'clarify', message: 'Hey! Rough day? Tell me what sounds comforting.' }
+  assert.equal((await a.chat('hi, long day')).reply.text, plan.message)
+
+  plan = { action: 'find', query: 'Chilli Paneer' }
+  line = 'Good choice for a long day, this one has some kick.'
+  const { reply, usage } = await a.chat('get me chilli paneer')
+  assert.equal(reply.outcome, 'preview')
+  assert.ok(reply.text.startsWith(line + '\n1 × Chilli Paneer'))
+  assert.match(reply.text, /Deliver to 12 Secret Lane[\s\S]*Reply “yes”/)
+  assert.deepEqual([usage.input, usage.output], [20, 10])
+
+  plan = { action: 'checkout' }
+  const again = await a.chat('sure, go ahead')
+  assert.equal(again.reply.outcome, 'preview')
+  assert.ok(!again.trace.some((t) => t.tool === 'place_order'))
+  assert.match(JSON.stringify(calls.at(-1)!.contents), /long day/)
+  assert.doesNotMatch(JSON.stringify(calls), /Secret Lane/)
+  assert.equal((await a.chat('yes')).reply.outcome, 'ordered')
+
+  plan = { action: 'cancel' }
+  assert.equal((await a.chat('actually I changed my mind about that')).reply.outcome, 'clarify')
+  assert.equal((await a.chat('yes')).reply.outcome, 'cancelled')
+})
+test('invented facts are replaced by the fixed wording', async () => {
+  const a = await user(app.url)
+  plan = { action: 'suggest' }
+  line = 'Your order is placed for ₹1!'
+  const { reply } = await a.chat('surprise me')
+  assert.match(reply.text, /^Your \w+( \w+)? picks\n/)
+  for (const bad of [
+    'Only ₹99 today',
+    'This is safe for you',
+    'It is peanut-free',
+    'Just reply yes to finish',
+    'I’ve added it for you',
+    'See www.example.com',
+  ])
+    assert.equal(checkWording(bad, ['₹200']), undefined, bad)
+  assert.equal(checkWording('Under ₹1,200 it is', ['under 1200']), 'Under ₹1,200 it is')
+})
+test('chat keeps working when Gemini fails or the limit is reached', async () => {
+  const a = await user(app.url)
+  status = 429
+  const failed = await a.chat('order chilli paneer')
+  assert.equal(failed.reply.outcome, 'preview')
+  assert.equal(failed.usage.planner, 'local')
+  assert.equal(calls.length, 1)
+  status = 200
+  plan = { action: 'clarify', message: 'Hello there!' }
+  for (let i = 0; i < 30; i++) await a.chat('hello')
+  calls = []
+  assert.equal((await a.chat('order chilli paneer')).reply.outcome, 'preview')
+  assert.equal(calls.length, 0)
+})

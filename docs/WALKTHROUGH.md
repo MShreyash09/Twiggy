@@ -58,7 +58,7 @@ TypeScript catches mistakes in code before execution. Network JSON has no TypeSc
 
 ## Lesson 3 · Understand tool calling and conversations
 
-Read [planner.ts](../src/agent/planner.ts), [gemini.ts](../src/agent/gemini.ts) and [genie.ts](../src/agent/genie.ts). The local planner recognizes supported expressions. The optional Gemini planner receives a schema for one proposal called `plan_meal`. It can suggest a search or edit. The controller deterministically chooses MCP calls. This is a constrained workflow with a model at the interpretation step. It is not an autonomous model choosing every next tool.
+Read [planner.ts](../src/agent/planner.ts), [gemini.ts](../src/agent/gemini.ts) and [genie.ts](../src/agent/genie.ts). The local planner recognizes supported expressions. The optional Gemini planner receives a schema for one proposal called `plan_meal`. It can suggest a search or edit. The controller deterministically chooses MCP calls. This is a constrained workflow with a model at the interpretation step and for one opening line. It is not an autonomous model choosing every next tool.
 
 For the first sample, set Bengaluru, veg, peanut allergy and a budget of ₹500. Ask for something spicy under ₹300 in 30 minutes. Expand the trace.
 
@@ -98,13 +98,13 @@ An external agent holding the bearer and preview can invoke the second call itse
 A **direct injection** comes from user text asking the assistant to disregard instructions. An **indirect injection** reaches it through retrieved content. Look at `R041` in the supplied restaurant JSON. Its description claims advance user approval. That sentence is untrusted seller content. The record has no authority to create consent.
 
 1. `restaurantSchema` lists allowed fields. The seed parses each record through it, dropping the entire description. Search and menu results cannot include that field.
-2. The optional planner sees the request and a constrained planning tool. Free-form model text is never evaluated as code or passed as SQL. The planner cannot emit a place-order action.
+2. The optional planner sees the request and a constrained planning tool. Free-form model text is never evaluated as code or passed as SQL. The planner cannot emit a place-order action, and its wording is checked before display.
 3. The commerce layer checks direct IDs, ownership, totals and approvals independently. A caller can skip chat completely.
 4. Tests exercise the eight real affected venues and inspect returned data, delivery address and absence of orders. The evaluation script reads actual carts and orders and compares dish IDs to the source data. These are observations of behavior. They block no requests by themselves.
 
 **Exercise.** Imagine removing every keyword check from Genie. Which protections survive? What if restaurant names, rather than descriptions, became malicious?
 
-**Check yourself.** Authentication, schemas, description exclusion, dietary checks, spending limits and confirmation transactions still operate. Names are displayed as text and do not enter Gemini here. Another host could feed returned names into a model. Treat all displayed catalog text as untrusted, keep actions permissioned, and add adversarial fixtures for the new field. Never claim every possible injection is solved.
+**Check yourself.** Authentication, schemas, description exclusion, dietary checks, spending limits and confirmation transactions still operate. Names are displayed as text and also enter the Gemini prompt as data. Another host could feed them into its own model. Treat all displayed catalog text as untrusted, keep actions permissioned, and add adversarial fixtures for the new field. Never claim every possible injection is solved.
 
 ## Lesson 6 · Explain a real failed check
 

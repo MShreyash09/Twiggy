@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { openStore } from './infra/store.ts'
 import { Accounts, digest } from './infra/auth.ts'
 import { Conversations } from './infra/conversations.ts'
+import { LlmUsage } from './infra/llm-usage.ts'
 import { Catalog } from './domain/catalog.ts'
 import { Checkout } from './domain/checkout.ts'
 import { RuleError, requireRule } from './domain/policy.ts'
@@ -14,6 +15,7 @@ import { operations } from './commerce.ts'
 import { handleMcp } from './mcp/server.ts'
 import { connect } from './mcp/client.ts'
 import { Genie, emptyUsage } from './agent/genie.ts'
+import { GuardedPlanner } from './agent/guarded.ts'
 import { LocalPlanner, type Planner } from './agent/planner.ts'
 import {
   tools,
@@ -32,6 +34,7 @@ type Settings = {
   origin?: string
   now?: () => number
   planner?: Planner
+  llmDailyLimit?: number
 }
 type Auth = { user: User; token: string }
 function originAllowed(req: Request, origin: string, localUrl?: string, publicOrigin?: string) {
@@ -60,6 +63,7 @@ export async function createApp(options: Settings = {}) {
   const ops = operations(catalog, checkout)
   const planner = options.planner ?? new LocalPlanner()
   const conversations = new Conversations(db, now)
+  const llmUsage = new LlmUsage(db, now, options.llmDailyLimit)
   const attempts = new Map<string, { reset: number; count: number }>()
   const app = express()
   let url: string | undefined
@@ -193,7 +197,11 @@ export async function createApp(options: Settings = {}) {
       await listen()
       const mcp = await connect(url + '/mcp', token, emit)
       try {
-        const agent = new Genie(mcp.port, planner, state, user.profile)
+        const guarded =
+          planner instanceof LocalPlanner
+            ? planner
+            : new GuardedPlanner(planner, () => llmUsage.allow(user.id))
+        const agent = new Genie(mcp.port, guarded, state, user.profile)
         const reply = await agent.run(text)
         // Save first: the next turn may arrive as soon as the reply is visible.
         await save()

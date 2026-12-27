@@ -30,9 +30,11 @@ The ranking uses Indian Standard Time, favourite cuisine, preferred spice and up
 
 ## Planners
 
-The default `PLANNER=local` uses deterministic phrase matching for supported food requests and edits. It needs no API key. Unfamiliar phrasing, multiple dishes in a sentence, negation and references to earlier suggestions can be misunderstood. Use explicit dish names and verify the preview. The local planner is a reproducible baseline.
+Without a Gemini key, the local planner uses deterministic phrase matching for supported food requests and edits. Unfamiliar phrasing, multiple dishes in a sentence, negation and references to earlier suggestions can be misunderstood. Use explicit dish names and verify the preview. The local planner is a reproducible baseline.
 
-Optional Gemini uses one constrained `plan_meal` function call for request interpretation. The controller routes the validated proposal through MCP. Confirmation and cancellation are handled by code. The server sends the current request text to Google, so avoid including personal information. No account tokens, restaurant descriptions or confirmation IDs are included in that model request. There is no automatic fall back to local inference after a provider failure.
+Setting `GEMINI_API_KEY` turns on Gemini, unless `PLANNER=local`. It makes up to two calls per message. The first is a constrained `plan_meal` function call that interprets the request using the last six turns. Greetings and unclear requests get its short reply directly. For a food result, a second call writes an opening line above the facts. Code still writes the prices, delivery address and approval prompt, and handles placing and cancelling. [wording.ts](src/agent/wording.ts) discards model text that includes unknown numbers, allergy claims or order status.
+
+The server sends Google the current message, recent chat, the dish list and the result shown. It leaves out the delivery address, account tokens, restaurant descriptions and confirmation IDs. Users should avoid typing personal information, and the page says that Gemini processes messages. If Gemini fails, or a limit is reached, chat continues on the local planner. The limits are 40 calls per user per hour and 1,000 per day overall, counted in the database. Set `GEMINI_DAILY_LIMIT` to change the daily one.
 
 ```powershell
 # Only to opt into live calls. Set GEMINI_API_KEY securely in the server environment.

@@ -1,12 +1,16 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createApp } from './app.ts'
-import { plannerFromEnv, publicOrigin } from './config.ts'
+import { llmDailyLimit, plannerFromEnv, publicOrigin } from './config.ts'
 
 let ready: ReturnType<typeof createApp> | undefined
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   try {
-    ready ??= createApp({ origin: publicOrigin(), planner: plannerFromEnv() })
+    ready ??= createApp({
+      origin: publicOrigin(),
+      planner: plannerFromEnv(),
+      llmDailyLimit: llmDailyLimit(),
+    })
     const { app } = await ready
     app(req, res)
   } catch (error) {

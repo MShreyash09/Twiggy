@@ -2,7 +2,19 @@ import { z } from 'zod'
 import { allergens, diets, type Usage } from '../contracts.ts'
 
 export const planSchema = z.strictObject({
-  action: z.enum(['clarify', 'find', 'suggest', 'swap', 'quantity', 'remove']),
+  action: z.enum([
+    'clarify',
+    'find',
+    'suggest',
+    'swap',
+    'quantity',
+    'remove',
+    'cart',
+    'checkout',
+    'track',
+    'cancel',
+  ]),
+  message: z.string().max(600).optional().describe('Your reply to the user. Only for clarify'),
   query: z.string().max(100).optional().describe('Dish name or restaurant name including number'),
   cuisine: z.string().max(60).optional(),
   quantity: z.int().min(1).max(50).optional(),
@@ -15,8 +27,12 @@ export const planSchema = z.strictObject({
   exclude: z.array(z.enum(allergens)).optional(),
 })
 export type Plan = z.infer<typeof planSchema>
+export type Turn = { user: string; genie: string }
+export type Facts = { user: string; outcome: string; facts: string; history: Turn[] }
 export interface Planner {
-  plan(text: string): Promise<{ plan: Plan; usage: Usage }>
+  plan(text: string, history?: Turn[]): Promise<{ plan: Plan; usage: Usage }>
+  /** Optional opening line for a result. Prices, address and approval text stay in code. */
+  compose?(facts: Facts): Promise<{ text: string; usage: Usage } | undefined>
 }
 const numbers: Record<string, number> = {
   one: 1,
