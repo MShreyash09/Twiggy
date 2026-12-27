@@ -15,11 +15,15 @@ after(async () => app.close())
 const restaurants: (Restaurant & { description: string })[] = dataset('restaurants')
 const dishes: Dish[] = dataset('dishes')
 
-test('seed retains the actual 0–5 spice range and IDs', () => {
-  assert.equal(app.db.prepare('SELECT count(*) n FROM dishes').get()?.n, 3000)
-  assert.equal(app.db.prepare('SELECT count(*) n FROM restaurants').get()?.n, 120)
+test('seed retains the actual 0–5 spice range and IDs', async () => {
+  assert.equal((await app.db.query<{ n: number }>('SELECT count(*)::int n FROM dishes'))[0]?.n, 3000)
+  assert.equal((await app.db.query<{ n: number }>('SELECT count(*)::int n FROM restaurants'))[0]?.n, 120)
   assert.equal(
-    app.db.prepare("SELECT count(*) n FROM dishes WHERE json_extract(data,'$.spice_level')=0").get()?.n,
+    (
+      await app.db.query<{ n: number }>(
+        "SELECT count(*)::int n FROM dishes WHERE (data::json->>'spice_level')::int=0",
+      )
+    )[0]?.n,
     430,
   )
 })
@@ -39,6 +43,20 @@ test('bearer authentication, origin and strict profile validation', async () => 
   assert.equal(
     (await fetch(url + '/mcp', { method: 'POST', headers: { Origin: 'https://other.example' } })).status,
     403,
+  )
+  assert.equal(
+    (
+      await fetch(url + '/api/eval/token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://published.example',
+          'Sec-Fetch-Site': 'same-origin',
+        },
+        body: JSON.stringify({ city: 'Bengaluru', diet: 'veg' }),
+      })
+    ).status,
+    200,
   )
 })
 test('signup, login, profile update and revocation', async () => {

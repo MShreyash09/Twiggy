@@ -1,8 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
 import type { Profile, User } from '../contracts.ts'
 import { requireRule } from '../domain/policy.ts'
-import { atomic } from './store.ts'
+import type { Db } from './db.ts'
 
 export const secret = () => randomBytes(32).toString('base64url')
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -15,12 +14,16 @@ const derive = (password: string, salt: string) =>
 
 export class Accounts {
   constructor(
-    private db: DatabaseSync,
+    private db: Db,
     private now: () => number,
   ) {}
-  private issue(id: string) {
+  private async issue(id: string) {
     const token = secret()
-    this.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token), id, this.now() + 86400000)
+    await this.db.run('INSERT INTO sessions(digest,owner,expires) VALUES($1,$2,$3)', [
+      digest(token),
+      id,
+      this.now() + 86400000,
+    ])
     return { token }
   }
   async create(profile: Profile, credentials?: { email: string; password: string }) {
@@ -29,16 +32,22 @@ export class Accounts {
     const hash = credentials
       ? salt + ':' + (await derive(credentials.password, salt)).toString('hex')
       : null
-    return atomic(this.db, () => {
-      const result = this.db
-        .prepare('INSERT OR IGNORE INTO users(id,email,password,profile) VALUES(?,?,?,?)')
-        .run(id, credentials?.email ?? null, hash, JSON.stringify(profile))
-      requireRule(result.changes, 'EMAIL_TAKEN', 'Email already in use.')
+    return this.db.tx(async (tx) => {
+      const changes = await tx.run(
+        'INSERT INTO users(id,email,password,profile) VALUES($1,$2,$3,$4) ON CONFLICT (email) DO NOTHING',
+        [id, credentials?.email ?? null, hash, JSON.stringify(profile)],
+      )
+      requireRule(changes, 'EMAIL_TAKEN', 'Email already in use.')
       return this.issue(id)
     })
   }
   async login(email: string, password: string) {
-    const row = this.db.prepare('SELECT id,password FROM users WHERE email=?').get(email)
+    const row = (
+      await this.db.query<{ id: string; password: string | null }>(
+        'SELECT id,password FROM users WHERE email=$1',
+        [email],
+      )
+    )[0]
     const [salt, hash] = String(row?.password ?? 'unknown:').split(':')
     const key = await derive(password, salt)
     requireRule(
@@ -49,27 +58,29 @@ export class Accounts {
     )
     return this.issue(String(row.id))
   }
-  resolve(token: string): User {
-    const row = this.db
-      .prepare(
+  async resolve(token: string): Promise<User> {
+    const row = (
+      await this.db.query<{ id: string; profile: string }>(
         `SELECT id,profile FROM sessions JOIN users ON users.id=sessions.owner
-      WHERE digest=? AND expires>?`,
+      WHERE digest=$1 AND expires>$2`,
+        [digest(token), this.now()],
       )
-      .get(digest(token), this.now())
+    )[0]
     requireRule(row, 'AUTH', 'Provide a valid bearer token.', 401)
     return { id: String(row.id), profile: JSON.parse(String(row.profile)) }
   }
-  logout(token: string) {
-    this.db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(token))
+  async logout(token: string) {
+    await this.db.run('DELETE FROM sessions WHERE digest=$1', [digest(token)])
   }
-  update(user: User, profile: Profile) {
-    atomic(this.db, () => {
-      this.db
-        .prepare('UPDATE users SET profile=?,revision=revision+1 WHERE id=?')
-        .run(JSON.stringify(profile), user.id)
-      this.db.prepare('DELETE FROM cart WHERE owner=?').run(user.id)
-      this.db.prepare('DELETE FROM cart_limits WHERE owner=?').run(user.id)
-      this.db.prepare('DELETE FROM previews WHERE owner=?').run(user.id)
+  async update(user: User, profile: Profile) {
+    await this.db.tx(async (tx) => {
+      await tx.run('UPDATE users SET profile=$1,revision=revision+1 WHERE id=$2', [
+        JSON.stringify(profile),
+        user.id,
+      ])
+      await tx.run('DELETE FROM cart WHERE owner=$1', [user.id])
+      await tx.run('DELETE FROM cart_limits WHERE owner=$1', [user.id])
+      await tx.run('DELETE FROM previews WHERE owner=$1', [user.id])
     })
   }
 }

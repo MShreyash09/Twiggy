@@ -344,6 +344,7 @@ function App() {
             <small className="row">
               <ShieldCheck size={15} />
               You’ll always review your order before it’s placed.
+              {mode === 'xai' && ' Messages are processed by xAI.'}
             </small>
           </div>
         </section>

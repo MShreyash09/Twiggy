@@ -17,6 +17,8 @@ try {
     item: reply.cart?.items[0]?.name,
     total: reply.cart?.total,
   })
+  // Chat falls back to the local planner on a provider error, so check that xAI answered.
+  assert.notEqual(usage.planner, 'local')
   assert.equal(reply.outcome, 'preview')
   assert.match(reply.cart!.items[0].name, /masala dosa/i)
   assert.ok(reply.cart!.total < 400 && !trace.some((t) => t.tool === 'place_order'))

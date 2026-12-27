@@ -1,11 +1,11 @@
 # How Twiggy Genie works
 
-The three components run in one Node process for a single-machine demo. The web agent is a real HTTP MCP client. It goes through the same protocol as Inspector. The MCP server and REST routes call the same in-process commerce functions. This keeps the policy in one place and avoids a separate internal REST hop.
+The three components run in one Node process, either a local server or a serverless function on the published host. The web agent is a real HTTP MCP client. It goes through the same protocol as Inspector. The MCP server and REST routes call the same in-process commerce functions. This keeps the policy in one place and avoids a separate internal REST hop.
 
 ```mermaid
 flowchart LR
     V[React] -->|POST chat| A[Genie controller]
-    A -->|interpret only| P[Local or xAI planner]
+    A -->|interpret and phrase| P[Local or xAI planner]
     A --> C[Official SDK client]
     C -->|HTTP bearer| M[MCP at /mcp]
     X[Inspector] -->|HTTP bearer| M
@@ -14,7 +14,7 @@ flowchart LR
     R --> D
     D --> K[Catalog and checkout]
     K --> G[Policy functions]
-    K --> S[(SQLite)]
+    K --> S[(Postgres / PGlite)]
     S --> T[Status simulator]
     T -->|SSE| V
 ```
@@ -35,7 +35,7 @@ flowchart LR
 | [commerce.ts](src/commerce.ts) | Dispatch table shared by MCP and REST |
 | [mcp/server.ts](src/mcp/server.ts) | Converts each typed operation to an MCP tool and maps policy errors |
 | [mcp/client.ts](src/mcp/client.ts) | Talks to the HTTP server and validates structured results |
-| [agent/planner.ts](src/agent/planner.ts), [agent/xai.ts](src/agent/xai.ts) | Interchangeable request interpreters |
+| [agent/planner.ts](src/agent/planner.ts), [agent/xai.ts](src/agent/xai.ts) | Interchangeable request interpreters. xAI also writes an opening line, checked by [wording.ts](src/agent/wording.ts), and [guarded.ts](src/agent/guarded.ts) falls back to the local planner |
 | [agent/genie.ts](src/agent/genie.ts) | Conversation decisions, sequencing and approval handling |
 | [web](web) | React chat, trace, live cart, profile form and order stream |
 | [scripts](scripts), [tests](tests) | Scenario grader, smoke test, browser exercise, CLI demo and regression suite |
@@ -58,7 +58,7 @@ Each registered tool has a description, input schema, output schema and callback
 ## Ask, act and confirm
 
 1. A standalone yes or supported equivalent consumes a pending action in this session. Without one the controller asks a question. Other turns discard pending chat consent. A cancellation has a separate pending order ID.
-2. Known commands such as preview, track and repeat go to deterministic handlers. For other messages the planner returns a bounded action with optional filters. The planner cannot express placement or cancellation. A keyword check handles obvious injection attempts as an early refusal. It is only a convenience.
+2. Known commands such as preview, track and repeat go to deterministic handlers. For other messages the planner returns a bounded action with optional filters. The planner cannot place an order. It can ask to preview the cart or start a cancellation, and both still need the user's own “yes”. A keyword check handles obvious injection attempts as an early refusal. It is only a convenience.
 3. An unclear meal request, missing item or ambiguous edit yields one question. A suggestion request returns choices. An actionable order reads the cart, searches, checks the menu, edits with the observed revision, then requests a preview. A failed search never silently switches restaurants or substitutes food outside the filters.
 4. The summary shows item names, quantities, total, ETA and delivery destination. The chat session retains the raw confirmation ID and omits it from the chat result. The next yes calls `place_order`. A second challenge requires another turn. Browser reload or clearing the chat discards the session's pending approval. The cart persists.
 5. Each authenticated MCP client has access to its own returned preview ID. An external client is responsible for actually presenting it and asking the human. Possession proves knowledge of a valid preview. It cannot prove a human read it. Independent proof would require a trusted approval channel outside that agent.
@@ -75,7 +75,7 @@ stateDiagram-v2
     Ordered --> Cart: clear lines and invalidate IDs
 ```
 
-SQLite `BEGIN IMMEDIATE` ensures another writer cannot slip a cart edit between checking and committing. Within one synchronous transaction, placement looks up the owner-scoped unexpired ID, reloads the live menu and prices, repeats policy checks, compares the snapshot and either rotates the ID or creates an order, clears the cart and invalidates authorization. The simultaneous-request test gets one 200 and one 409. A lost success response should be reconciled using `track_order` before starting another purchase.
+Cart edits, previews and placement each lock the owner's `users` row with `SELECT … FOR UPDATE`, so another writer cannot slip a cart edit between checking and committing. Within one transaction, placement looks up the owner-scoped unexpired ID, reloads the live menu and prices, repeats policy checks, compares the snapshot and either rotates the ID or creates an order, clears the cart and invalidates authorization. The simultaneous-request test gets one 200 and one 409. A lost success response should be reconciled using `track_order` before starting another purchase.
 
 ## Data and simulation choices
 
@@ -87,7 +87,7 @@ SQLite `BEGIN IMMEDIATE` ensures another writer cannot slip a cart edit between 
 
 ## Personalization and consent
 
-Genie invokes `search_restaurants` with `personalized: true` to request a ranked list. The ordinary search retains its rating-based order. Both filter before ranking. The server uses the caller's ID and current city for the last 20 non-cancelled orders. The optional `use_history: false` setting skips that lookup. A nickname stays in profile and UI code. No past order is added to the model prompt.
+Genie invokes `search_restaurants` with `personalized: true` to request a ranked list. The ordinary search retains its rating-based order. Both filter before ranking. The server uses the caller's ID and current city for the last 20 non-cancelled orders. The optional `use_history: false` setting skips that lookup. A nickname stays in profile and UI code. Order history is not added to the model prompt, but recent chat turns are.
 
 The server gives a preferred cuisine 6 points, a suitable mealtime 3 and spice proximity 0 to 3. An exact dish from earlier orders earns 4 plus up to 3 points for frequency. Mealtimes use Indian Standard Time. Breakfast starts at 05:00, lunch at 11:00, evening snacks at 16:00, dinner at 19:00 and late-night food at 23:00. These are product heuristics, not learned predictions.
 
@@ -95,8 +95,8 @@ The controller keeps at most three distinct choices for the next turn. When a us
 
 ## Threat model and limitations
 
-The strongest defense against restaurant instructions is to exclude free-text descriptions while seeding. This removes eight hostile strings before any model or tool sees them. xAI receives the user's current message and a planning schema only. It has no credentials, checkout function, SQL access or restaurant data. Even a compromised planner can propose an unwanted cart edit, so preview and business checks are essential. [OWASP's prompt injection guide](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) discusses separating untrusted content and validating actions.
+The strongest defense against restaurant instructions is to exclude free-text descriptions while seeding. This removes eight hostile strings before any model or tool sees them. xAI receives the current message, up to six recent turns, dish names and the displayed result without the delivery address. It has no credentials, checkout function or SQL access. Its text is shown only after a check for unknown numbers, allergy claims and order status. Even a compromised planner can propose an unwanted cart edit, so preview and business checks are essential. If the key is missing, or xAI errors, times out or hits a limit, chat continues on the local planner. [OWASP's prompt injection guide](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) discusses separating untrusted content and validating actions.
 
-These checks assume that structured dataset values are correct. They cannot detect mislabeled ingredients or every natural-language restriction. The exact request interpreter is less capable than unrestricted dialogue. Multi-turn memory consists of the actual cart, pending state and filters, plus a single-line repeat from the latest order. Session state is process-local and pruned after an hour of inactivity. Restarting loses pending chat state and requires another preview. SQLite still contains expiry-checked external MCP approvals. A multi-instance deployment would need shared session state and a transactional database suitable for concurrent writers.
+These checks assume that structured dataset values are correct. They cannot detect mislabeled ingredients or every natural-language restriction. The exact request interpreter is less capable than unrestricted dialogue. Multi-turn memory consists of the actual cart, pending state and filters, plus a single-line repeat from the latest order. Chat state and its per-chat lock are stored in the `conversations` table and pruned after an hour of inactivity, so a reply can reach a different instance from the preview. The auth rate limit is still counted per process.
 
 Use a single persistent instance for the demo. Before opening paid inference to public traffic, apply per-user and upstream quotas. The public evaluation endpoint intentionally issues fresh users. The basic IP throttle and JSON size cap do not constitute production abuse protection. Real commerce would also need independent payment authorization, retention controls, operational monitoring and reconciliation.

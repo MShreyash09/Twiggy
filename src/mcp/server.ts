@@ -13,9 +13,9 @@ export async function handleMcp(req: Request, res: Response, user: User, ops: Op
     server.registerTool(
       name,
       { description, inputSchema: input, outputSchema: output },
-      (args: unknown) => {
+      async (args: unknown) => {
         try {
-          const result = output.parse(ops[name](user, input.parse(args)))
+          const result = output.parse(await ops[name](user, input.parse(args)))
           return {
             content: [{ type: 'text' as const, text: JSON.stringify(result) }],
             structuredContent: result,

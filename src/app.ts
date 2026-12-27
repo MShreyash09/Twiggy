@@ -1,19 +1,23 @@
 import express, { type Request, type Response, type NextFunction } from 'express'
 import { once } from 'node:events'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { openStore } from './infra/store.ts'
 import { Accounts, digest } from './infra/auth.ts'
+import { Conversations } from './infra/conversations.ts'
+import { LlmUsage } from './infra/llm-usage.ts'
 import { Catalog } from './domain/catalog.ts'
 import { Checkout } from './domain/checkout.ts'
 import { RuleError, requireRule } from './domain/policy.ts'
 import { operations } from './commerce.ts'
 import { handleMcp } from './mcp/server.ts'
 import { connect } from './mcp/client.ts'
-import { Genie, emptyUsage, type Conversation } from './agent/genie.ts'
+import { Genie, emptyUsage } from './agent/genie.ts'
+import { GuardedPlanner } from './agent/guarded.ts'
 import { LocalPlanner, type Planner } from './agent/planner.ts'
 import { XaiPlanner } from './agent/xai.ts'
-import { GeminiPlanner } from './agent/gemini.ts'
 import {
   tools,
   loginSchema,
@@ -31,8 +35,16 @@ type Settings = {
   origin?: string
   now?: () => number
   planner?: Planner
+  llmDailyLimit?: number
 }
 type Auth = { user: User; token: string }
+function originAllowed(req: Request, origin: string, localUrl?: string, publicOrigin?: string) {
+  if (origin === publicOrigin) return true
+  if (localUrl && [localUrl, localUrl.replace('127.0.0.1', 'localhost')].includes(origin)) return true
+  // The published host hides the public address from the app, so trust the browser's own verdict.
+  const site = req.get('Sec-Fetch-Site')
+  return site === 'same-origin' || site === 'none'
+}
 function stream(res: Response) {
   res.set({
     'Content-Type': 'text/event-stream',
@@ -43,42 +55,50 @@ function stream(res: Response) {
   return (value: unknown) => res.write('data: ' + JSON.stringify(value) + '\n\n')
 }
 
-export async function start(options: Settings = {}) {
-  const db = openStore(options.file ?? ':memory:')
+export async function createApp(options: Settings = {}) {
+  const db = await openStore(options.file ?? ':memory:')
   const now = options.now ?? Date.now
   const accounts = new Accounts(db, now)
   const catalog = new Catalog(db, now)
   const checkout = new Checkout(db, catalog, now)
   const ops = operations(catalog, checkout)
   const planner = options.planner ?? new LocalPlanner()
-  const sessions = new Map<string, Conversation>()
-  const busy = new Set<string>()
+  const conversations = new Conversations(db, now)
+  const llmUsage = new LlmUsage(db, now, options.llmDailyLimit)
   const attempts = new Map<string, { reset: number; count: number }>()
   const app = express()
-  let url: string
+  let url: string | undefined
+  let listening: Promise<Server> | undefined
+  function listen(port = 0, host = '127.0.0.1') {
+    listening ??= (async () => {
+      const server = app.listen(port, host)
+      await once(server, 'listening')
+      url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+      return server
+    })()
+    return listening
+  }
   app.disable('x-powered-by')
+  if (process.env.NODE_ENV === 'production' || process.env.CURSOR_APP_ID) app.set('trust proxy', 1)
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store',
       'Content-Security-Policy':
-        "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "default-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     })
     const origin = req.get('Origin')
-    if (origin && ![url, url.replace('127.0.0.1', 'localhost'), options.origin].includes(origin)) {
+    if (origin && !originAllowed(req, origin, url, options.origin)) {
       res.status(403).json({ code: 'ORIGIN', message: 'Origin is not allowed.' })
       return
     }
     next()
   })
   app.use(express.json({ limit: '32kb' }))
-  app.get('/health', (_req, res) =>
-    res.json({
-      ok: true,
-      planner:
-        planner instanceof XaiPlanner ? 'xai' : planner instanceof GeminiPlanner ? 'gemini' : 'local',
-    }),
-  )
+  app.get('/health', async (_req, res) => {
+    await db.query('SELECT 1')
+    res.json({ ok: true, planner: planner instanceof XaiPlanner ? 'xai' : 'local' })
+  })
   app.use(['/api/auth', '/api/eval/token'], (req, res, next) => {
     const ip = req.ip ?? 'local'
     const nowMs = now()
@@ -99,33 +119,39 @@ export async function start(options: Settings = {}) {
     const body = loginSchema.parse(req.body)
     res.json(await accounts.login(body.email, body.password))
   })
-  app.use(['/api', '/mcp'], (req, res, next) => {
-    const token = /^Bearer ([A-Za-z0-9_-]+)$/i.exec(req.get('Authorization') ?? '')?.[1] ?? ''
-    res.locals.auth = { token, user: accounts.resolve(token) }
-    next()
+  app.use(['/api', '/mcp'], async (req, res, next) => {
+    try {
+      const token = /^Bearer ([A-Za-z0-9_-]+)$/i.exec(req.get('Authorization') ?? '')?.[1] ?? ''
+      res.locals.auth = { token, user: await accounts.resolve(token) }
+      next()
+    } catch (err) {
+      next(err)
+    }
   })
   app.post('/mcp', (req, res) => handleMcp(req, res, res.locals.auth.user, ops))
   app.all('/mcp', (_req, res) => {
     res.set('Allow', 'POST').sendStatus(405)
   })
   app.get('/api/profile', (_req, res) => res.json(res.locals.auth.user.profile))
-  app.put('/api/profile', (req, res) => {
+  app.put('/api/profile', async (req, res) => {
     const profile = profileSchema.parse(req.body)
     const { token, user }: Auth = res.locals.auth
-    accounts.update(user, profile)
-    sessions.delete(digest(token))
+    await accounts.update(user, profile)
+    await conversations.forget(digest(token))
     res.json(profile)
   })
-  app.post('/api/auth/logout', (_req, res) => {
+  app.post('/api/auth/logout', async (_req, res) => {
     const { token } = res.locals.auth
-    accounts.logout(token)
-    sessions.delete(digest(token))
+    await accounts.logout(token)
+    await conversations.forget(digest(token))
     res.sendStatus(204)
   })
   function rest(name: Tool) {
-    return (req: Request, res: Response) => {
+    return async (req: Request, res: Response) => {
       const args = req.method === 'GET' ? req.params : (req.body ?? {})
-      res.json(tools[name].output.parse(ops[name](res.locals.auth.user, tools[name].input.parse(args))))
+      res.json(
+        tools[name].output.parse(await ops[name](res.locals.auth.user, tools[name].input.parse(args))),
+      )
     }
   }
   app.post('/api/restaurants/search', rest('search_restaurants'))
@@ -137,49 +163,49 @@ export async function start(options: Settings = {}) {
   app.get('/api/orders/latest', rest('track_order'))
   app.get('/api/orders/:order_id', rest('track_order'))
   app.post('/api/orders/cancel', rest('cancel_order'))
-  app.get('/api/orders/:order_id/events', (req, res) => {
+  app.get('/api/orders/:order_id/events', async (req, res) => {
     const { user, token }: Auth = res.locals.auth
     const id = z.uuid().parse(req.params.order_id)
-    let last = checkout.track(user, id)
+    let last = await checkout.track(user, id)
     const push = stream(res)
     push(last)
     if (['DELIVERED', 'CANCELLED'].includes(last.status)) return void res.end()
-    const timer = setInterval(() => {
-      try {
-        const order = checkout.track(accounts.resolve(token), id)
-        if (order.status !== last.status) {
-          push(order)
-          last = order
-        }
-        if (['DELIVERED', 'CANCELLED'].includes(last.status)) res.end()
-      } catch {
-        res.end()
+    let open = true
+    res.on('close', () => (open = false))
+    try {
+      while (open && !['DELIVERED', 'CANCELLED'].includes(last.status)) {
+        await delay(1000)
+        const order = await checkout.track(await accounts.resolve(token), id)
+        if (open && order.status !== last.status) push(order)
+        last = order
       }
-    }, 1000)
-    res.on('close', () => clearInterval(timer))
+    } catch {
+      // An expired session or a database failure ends the stream. The client can reconnect.
+    }
+    res.end()
   })
-  app.delete('/api/chat', (_req, res) => {
-    const key = digest(res.locals.auth.token)
-    requireRule(!busy.has(key), 'BUSY', 'Wait for the current reply.')
-    sessions.delete(key)
+  app.delete('/api/chat', async (_req, res) => {
+    await conversations.clear(digest(res.locals.auth.token))
     res.sendStatus(204)
   })
   app.post('/api/chat', async (req, res) => {
     const { text } = z.strictObject({ text: z.string().trim().min(1).max(600) }).parse(req.body)
     const { token, user }: Auth = res.locals.auth
-    const key = digest(token)
-    requireRule(!busy.has(key), 'BUSY', 'Wait for the current reply.')
-    busy.add(key)
-    for (const [id, s] of sessions) if (now() - s.lastSeen > 3600000) sessions.delete(id)
-    const state = sessions.get(key) ?? { lastSeen: now() }
-    state.lastSeen = now()
-    sessions.set(key, state)
+    const { state, save } = await conversations.begin(digest(token))
     const emit: (e: ChatEvent) => void = stream(res)
     try {
+      // The agent is a real HTTP MCP client. A serverless instance opens this loopback port on first use.
+      await listen()
       const mcp = await connect(url + '/mcp', token, emit)
       try {
-        const agent = new Genie(mcp.port, planner, state, user.profile)
+        const guarded =
+          planner instanceof LocalPlanner
+            ? planner
+            : new GuardedPlanner(planner, () => llmUsage.allow(user.id))
+        const agent = new Genie(mcp.port, guarded, state, user.profile)
         const reply = await agent.run(text)
+        // Save first: the next turn may arrive as soon as the reply is visible.
+        await save()
         for (const part of reply.text.match(/[\s\S]{1,20}/gu) ?? []) {
           emit({ type: 'text', text: part })
           await delay(12)
@@ -191,6 +217,7 @@ export async function start(options: Settings = {}) {
     } catch (err) {
       state.pending = undefined
       state.cancelId = undefined
+      await save().catch(() => undefined)
       console.error(
         'Chat request failed',
         err instanceof Error ? err.name : 'unknown',
@@ -205,7 +232,6 @@ export async function start(options: Settings = {}) {
         usage: emptyUsage(),
       })
     } finally {
-      busy.delete(key)
       res.end()
     }
   })
@@ -226,19 +252,20 @@ export async function start(options: Settings = {}) {
     console.error('Unexpected request error', err instanceof Error ? err.name : 'unknown')
     res.status(500).json({ message: 'Request failed.' })
   })
-  const server = app.listen(options.port ?? 0, options.host ?? '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  if (!address || typeof address === 'string') throw new Error('Missing HTTP port')
-  url = 'http://127.0.0.1:' + address.port
+  return { app, db, listen }
+}
+
+export async function start(options: Settings = {}) {
+  const { db, listen } = await createApp(options)
+  const server = await listen(options.port, options.host)
   return {
-    url,
+    url: 'http://127.0.0.1:' + (server.address() as AddressInfo).port,
     db,
     close: async () => {
       const done = new Promise<void>((resolve) => server.close(() => resolve()))
       server.closeAllConnections()
       await done
-      db.close()
+      await db.close()
     },
   }
 }

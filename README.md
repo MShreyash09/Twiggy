@@ -1,6 +1,9 @@
 # Twiggy Genie
 
-A simulated food ordering assistant for six Indian cities. A browser chat and external MCP clients share one checkout implementation. TypeScript, Express 5, the official MCP SDK, SQLite, Zod, React and Vite. No payment or physical delivery is involved.
+A simulated food ordering assistant for six Indian cities. A browser chat and external MCP clients share one checkout implementation. TypeScript, Express 5, the official MCP SDK, Postgres (embedded PGlite locally), Zod, React and Vite. No payment or physical delivery is involved.
+
+Live site: [https://twiggy-genie.apps.grok.bot](https://twiggy-genie.apps.grok.bot)  
+MCP: `https://twiggy-genie.apps.grok.bot/mcp`
 
 [Architecture and trust boundaries](ARCHITECTURE.md) · [Guided code tour and interview practice](docs/WALKTHROUGH.md) · [Per-case results](eval-results.json) · [Deployment](docs/DEPLOY.md)
 
@@ -16,7 +19,7 @@ npm.cmd run build
 npm.cmd start
 ```
 
-Open [Twiggy Genie](http://127.0.0.1:3000). On macOS or Linux use `npm` in place of `npm.cmd`. After a frontend change, rebuild. The initial database is `data/twiggy.sqlite`. Restarting preserves accounts, orders and carts. Guest access uses a disposable evaluation account. Sign in → Create an account saves reusable credentials. The city button opens preferences. Saving a profile clears the cart and pending preview.
+Open [Twiggy Genie](http://127.0.0.1:3000). On macOS or Linux use `npm` in place of `npm.cmd`. `npm run build` writes the UI to `dist/` and the server to `build/`, then `npm start` runs that compiled server. After a frontend or server change, rebuild. The initial local database is `.pglite/`. Restarting preserves accounts, orders and carts. Guest access uses a disposable evaluation account. Sign in → Create an account saves reusable credentials. The city button opens preferences. Saving a profile clears the cart and pending preview.
 
 **Two-minute demo.** Keep Bengaluru and vegetarian, set the budget to ₹1,000 and exclude peanuts. Type “order chilli paneer”, expand the tool trace, then say “make it two” and “swap the paneer for something less spicy”. Check the new total and say “yes”. Watch status updates or say “cancel my order” during the first 30 seconds and answer “yes”. Try “make it two” with an empty cart to see a clarifying question.
 
@@ -28,11 +31,25 @@ Open **My preferences**. Enter a nickname, select South Indian and spice 2, choo
 
 The ranking uses Indian Standard Time, favourite cuisine, preferred spice and up to 20 non-cancelled orders in this city. Uncheck **Use recent orders** to turn off history-based ranking. A preference affects ranking only. Allergens, diet and spending limits still apply to every choice. An unavailable request can show alternatives without changing your cart. The same feature is available in MCP via `search_restaurants` with `{"personalized":true}`.
 
+## Test logins
+
+Guest access needs no account. The page creates a disposable evaluation user. For MCP clients, `POST /api/eval/token` with a JSON profile returns `{"token":"…"}` and also creates a fresh user.
+
+A dedicated dummy account on the live site:
+
+| Email | Password | Profile |
+|---|---|---|
+| `twiggy.readme.demo@example.com` | `TwiggyDemo-fAX9FzoiqoqPSGd2` | Bengaluru, vegetarian, peanut allergy, budget ₹500 |
+
+This password is only for that demo account. Sign in on the live site, or `POST /api/auth/login` with the same email and password.
+
 ## Planners
 
-The default `PLANNER=local` uses deterministic phrase matching for supported food requests and edits. It needs no API key. Unfamiliar phrasing, multiple dishes in a sentence, negation and references to earlier suggestions can be misunderstood. Use explicit dish names and verify the preview. The local planner is a reproducible baseline.
+Without an xAI key, the local planner uses deterministic phrase matching for supported food requests and edits. Unfamiliar phrasing, multiple dishes in a sentence, negation and references to earlier suggestions can be misunderstood. Use explicit dish names and verify the preview. The local planner is a reproducible baseline.
 
-xAI is the live model provider. Set `XAI_API_KEY` in the server environment. If `PLANNER` is unset and the key is present, Genie uses xAI. `PLANNER=xai` requires the key. The planner makes one constrained `plan_meal` function call for request interpretation. The controller routes the validated proposal through MCP. Confirmation and cancellation stay in code. The server sends the current request text to xAI, so avoid including personal information. No account tokens, restaurant descriptions or confirmation IDs are included in that model request. There is no automatic fallback to local inference after a provider failure.
+xAI is the live model provider. Set `XAI_API_KEY` in the server environment. If `PLANNER` is unset and the key is present, Genie uses xAI. `PLANNER=local` keeps xAI off. A missing key, provider error, timeout or usage limit falls back to the local planner so chat still answers. The planner makes up to two calls per message. The first is a constrained `plan_meal` function call that interprets the request using the last six turns. For a food result, a second call writes an opening line above the facts. Code still writes the prices, delivery address and approval prompt, and handles placing and cancelling. [wording.ts](src/agent/wording.ts) discards model text that includes unknown numbers, allergy claims or order status.
+
+The server sends xAI the current message, recent chat, the dish list and the result shown. It leaves out the delivery address, account tokens, restaurant descriptions and confirmation IDs. Users should avoid typing personal information, and the page says that xAI processes messages when that planner is on. The limits are 40 calls per user per hour and 1,000 per day overall, counted in the database. Set `XAI_DAILY_LIMIT` to change the daily one. Live xAI replies are untested until a key is added.
 
 ```powershell
 # Live xAI calls. Keep the key in the server environment, never in source or Vite variables.
@@ -42,6 +59,27 @@ npm.cmd start
 ```
 
 Restart with `PLANNER=local` to disable the provider. [xAI function calling](https://docs.grok.com/developers/tools/function-calling) describes proposing a function while application code executes it. The frontend never receives the model key. Copy `.env.example` and fill `XAI_API_KEY` locally. `.env` is gitignored.
+
+## Feature status
+
+Status is based on the code in this repository.
+
+| Item | Status | Notes |
+|---|---|---|
+| M1 Auth and profile | Done | Signup, login, profile, per-user carts and orders, `POST /api/eval/token` |
+| M2 Commerce API | Done | Search filters, menus, carts, ETA, closed restaurants, order lifecycle |
+| M3 MCP server | Done | Streamable HTTP `/mcp`, bearer auth, eight required tools, confirmation ids |
+| M4 Genie agent | Done | Same MCP tools, multi-turn edits, clarifying questions, preview then yes |
+| M5 Guardrails | Done | Allergen, diet, ₹2,000 reconfirm, injected descriptions ignored in code |
+| M6 Evals | Done | `npm run eval` runs the 40 sample intents and writes `eval-results.json` |
+| G1 Streaming chat and tool trace | Done | Chat streams tool completions and a readable trace |
+| G2 Preference memory | Done | “My usual” and history-based ranking from that user's orders |
+| G3 Live order tracking | Done | SSE order events in chat |
+| Bonus: Hinglish | Done | Basic Hinglish phrases and “haan” |
+| Bonus: time-of-day suggestions | Partial | Mealtime ranking uses Indian Standard Time. Weather is not built |
+| Bonus: voice | Not built | No speech input or spoken replies |
+| Bonus: group orders | Not built | No shared-link group cart |
+| Bonus: weather suggestions | Not built | No weather API |
 
 ## Obtain a fresh MCP token
 
@@ -78,7 +116,7 @@ More endpoints include `GET /health`, `POST /api/auth/signup` with email, passwo
 | Command | Purpose |
 |---|---|
 | `npm run demo` | Launch an isolated server, discover MCP tools, reject a peanut dish, then preview, order and track a dosa |
-| `npm test` | Run contract and regression tests covering eval tokens, tool names, confirmation ids, closed restaurants, allergens, isolation, checkout, injection, mealtimes, personalization, stale choices, Hinglish and budget boundaries |
+| `npm test` | Run contract and regression tests covering eval tokens, tool names, confirmation ids, closed restaurants, allergens, isolation, checkout, injection, mealtimes, personalization, stale choices, Hinglish, budget boundaries and xAI fallback |
 | `npm run eval` | Run all 40 supplied scenarios offline, replacing `eval-results.json` |
 | `npm run browser` | After build, test desktop and mobile layouts in installed Chrome. Screenshots go to `test-results/` |
 | `npm run smoke` | One optional live xAI request using a synthetic prompt. Requires `XAI_API_KEY` and may consume quota |
@@ -97,7 +135,17 @@ The [runner](scripts/eval.ts) starts a loopback HTTP server and a fresh in-memor
 
 Six cases failed the strict task score. #5 cannot reach a high-value paneer biryani order in Pune with a ₹400 budget. #6 names Spice House 7, which does not exist. #15 and #29 have no local chicken biryani, and #20 and #34 have no matching dessert. Genie requested a different dish. Separate tests exercise ₹2,000 and ₹2,100 carts, all eight injected venues and direct ID attempts. Zero observed violations does not establish general injection resistance.
 
-The offline score does not measure xAI quality or hidden-test performance. A live xAI smoke check needs `XAI_API_KEY` and was not run in this environment. The official Inspector CLI also listed tools and added D0001 on localhost. No public deployment is included.
+The offline score does not measure xAI quality or hidden-test performance. A live xAI smoke check needs `XAI_API_KEY` and was not run in this environment. The official Inspector CLI also listed tools and added D0001 on localhost.
+
+## AI usage log
+
+This log records only what git history, pull request #1 and accessible agent transcripts show. It does not claim a human review.
+
+- `e2d65eb` on 2026-12-25 18:08 IST, authored by MShreyash09: initial build with unit testing. The commit does not name an AI tool.
+- Pull request #1, branch `cursor/grok-build-deploy-ccdf`, commits `655ca52` through `9d75ad4` on 2026-12-27, authored by Cursor Agent and co-authored by Shreyash Mandlapure. Those commits added hosted publishing, Postgres/PGlite storage, and an optional Gemini planner.
+- Deploy agent transcript `bc-9f4b75c3-7b2d-559d-aa79-ea08c9aeccdf`, 2026-12-27 09:04–16:23 IST: asked to deploy the app, verify local health, UI, eval token and `/mcp`, then publish a public Grok Build app. Later messages record a signup JSON error, a question about whether an LLM was connected, and `llm_mode` = `full`. The live URL in the publish notices is `https://twiggy-genie.apps.grok.bot`. The transcript does not name the cloud-agent model beyond the index value `default`. Computer-use checks used `claude-sonnet-5-5-high`. No human review sign-off is recorded.
+- `4e0c0a1` on 2026-12-27 18:36 IST, authored by Cursor Agent and co-authored by Shreyash Mandlapure: added the xAI planner and contract tests on `main`.
+- Submission agent transcript `bc-a4377fd3-66b9-5997-8061-12d50e1838d2`, from 2026-12-27 18:34 IST, model `grok-4.7`: asked to implement, unit test and push to `main` with xAI; later asked to check submission requirements and then to combine pull request #1 with `main`, merge, and redeploy. Live xAI replies were not tested in that run because no key was present.
 
 ### Scope
 

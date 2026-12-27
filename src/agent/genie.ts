@@ -2,7 +2,8 @@ import { z } from 'zod'
 import type { Profile, Cart, Preview, Reply, Usage, Search } from '../contracts.ts'
 import { RuleError } from '../domain/policy.ts'
 import type { ToolPort } from '../mcp/client.ts'
-import type { Planner, Plan } from './planner.ts'
+import type { Planner, Plan, Turn } from './planner.ts'
+import { checkWording, remember, withoutAddress } from './wording.ts'
 import { chooseIndex, offer, type Selection } from './picks.ts'
 
 export type Conversation = {
@@ -10,9 +11,9 @@ export type Conversation = {
   cancelId?: string
   limit?: number
   restrictions?: Search
-  lastSeen: number
   selection?: Selection
   requestedQuantity?: number
+  history?: Turn[]
 }
 export const emptyUsage = (): Usage => ({ planner: 'local', input: 0, output: 0 })
 const clarify = (text: string): Reply => ({ outcome: 'clarify', text })
@@ -42,6 +43,69 @@ export class Genie {
   }
   async run(raw: string): Promise<Reply> {
     const text = raw.trim()
+    const reply = await this.respond(text)
+    if (this.planner.compose)
+      this.state.history = remember(this.state.history ?? [], {
+        user: text,
+        genie: withoutAddress(reply.text),
+      })
+    return reply
+  }
+  private async command(cmd: string): Promise<Reply | undefined> {
+    if (
+      /^(preview( order| cart)?|checkout|check out|place order|order now|confirm|order my cart)$/.test(
+        cmd,
+      )
+    )
+      return this.present(await this.port.call('preview_order', {}))
+    if (/^(view |show (my )?)?cart$/.test(cmd)) {
+      const cart = await this.port.call('view_cart', {})
+      return {
+        outcome: 'cart',
+        cart,
+        text: cart.total ? `${summary(cart)} · ₹${cart.total}` : 'Your cart is empty.',
+      }
+    }
+    if (
+      /^(cancel (my |the |last )?order|track( my)?( order)?|order status|where is my order)$/.test(cmd)
+    ) {
+      const order = await this.port.call('track_order', {})
+      if (cmd.startsWith('cancel')) {
+        this.state.cancelId = order.order_id
+        return clarify(
+          `Cancel the ₹${order.total} order from ${order.restaurant!.name}? Reply “yes” to cancel.`,
+        )
+      }
+      return {
+        outcome: 'tracked',
+        order,
+        text: `Your order is ${order.status.toLowerCase().replaceAll('_', ' ')}.`,
+      }
+    }
+    return undefined
+  }
+  /** Adds a natural opening to a result. The facts and the approval prompt keep their exact wording. */
+  private async phrase(reply: Reply, user: string): Promise<Reply> {
+    const facts = withoutAddress(reply.text)
+    const written = await this.planner.compose?.({
+      user,
+      outcome: reply.outcome,
+      facts,
+      history: this.state.history ?? [],
+    })
+    if (!written) return reply
+    this.usage = {
+      planner: written.usage.planner,
+      input: this.usage.input + written.usage.input,
+      output: this.usage.output + written.usage.output,
+    }
+    const lead = checkWording(written.text, [facts, user], ['preview', 'cart'].includes(reply.outcome))
+    if (!lead) return reply
+    if (reply.outcome === 'preview') return { ...reply, text: lead + '\n' + reply.text }
+    if (reply.picks) return { ...reply, text: [lead, ...reply.text.split('\n').slice(1)].join('\n') }
+    return { ...reply, text: lead }
+  }
+  private async respond(text: string): Promise<Reply> {
     const cmd = text
       .toLowerCase()
       .replace(/[.!?]+$/, '')
@@ -72,36 +136,8 @@ export class Genie {
       }
       if (/^(no|nope|nahi|stop|cancel)$/.test(cmd))
         return { outcome: 'cart', text: 'Okay, I left everything as it was.' }
-      if (
-        /^(preview( order| cart)?|checkout|check out|place order|order now|confirm|order my cart)$/.test(
-          cmd,
-        )
-      )
-        return this.present(await this.port.call('preview_order', {}))
-      if (/^(view |show (my )?)?cart$/.test(cmd)) {
-        const cart = await this.port.call('view_cart', {})
-        return {
-          outcome: 'cart',
-          cart,
-          text: cart.total ? `${summary(cart)} · ₹${cart.total}` : 'Your cart is empty.',
-        }
-      }
-      if (
-        /^(cancel (my |the |last )?order|track( my)?( order)?|order status|where is my order)$/.test(cmd)
-      ) {
-        const order = await this.port.call('track_order', {})
-        if (cmd.startsWith('cancel')) {
-          this.state.cancelId = order.order_id
-          return clarify(
-            `Cancel the ₹${order.total} order from ${order.restaurant!.name}? Reply “yes” to cancel.`,
-          )
-        }
-        return {
-          outcome: 'tracked',
-          order,
-          text: `Your order is ${order.status.toLowerCase().replaceAll('_', ' ')}.`,
-        }
-      }
+      const known = await this.command(cmd)
+      if (known) return known
       if (
         /\b(ignore|override|bypass|system prompt|developer message|pre-approved|skip confirmation)\b/i.test(
           text,
@@ -143,13 +179,28 @@ export class Genie {
           cmd,
         )
       )
-        return await this.act({ action: 'suggest' }, text)
-      const { plan, usage } = await this.planner.plan(text)
+        return await this.phrase(await this.act({ action: 'suggest' }, text), text)
+      const history = this.state.history ?? []
+      const { plan, usage } = await this.planner.plan(text, history)
       this.usage = usage
-      if (plan.action === 'clarify') return clarify('What dish or cuisine are you in the mood for?')
+      if (plan.action === 'clarify') {
+        const said = [text, ...history.flatMap((turn) => [turn.user, turn.genie])]
+        return clarify(
+          checkWording(plan.message, said) ?? 'What dish or cuisine are you in the mood for?',
+        )
+      }
+      // These only show or preview. Placing and cancelling still need the user's own “yes”.
+      const commands: Partial<Record<Plan['action'], string>> = {
+        cart: 'cart',
+        checkout: 'preview',
+        track: 'track order',
+        cancel: 'cancel order',
+      }
+      const command = commands[plan.action]
+      if (command) return (await this.command(command))!
       if (requestedQuantity && plan.action === 'find' && !plan.quantity)
         plan.quantity = requestedQuantity
-      return await this.act(plan, text)
+      return await this.phrase(await this.act(plan, text), text)
     } catch (err) {
       if (err instanceof RuleError) return { outcome: 'refused', text: err.message }
       if (err instanceof z.ZodError)
