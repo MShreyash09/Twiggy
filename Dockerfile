@@ -5,7 +5,7 @@ RUN npm ci
 COPY tsconfig.json index.html ./
 COPY src ./src
 COPY web ./web
-RUN npm run build && ./node_modules/.bin/tsc --noEmit false --rewriteRelativeImportExtensions --outDir build && npm prune --omit=dev
+RUN npm run build && npm prune --omit=dev
 
 FROM node:26-bookworm-slim
 WORKDIR /app

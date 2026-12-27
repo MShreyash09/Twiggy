@@ -31,6 +31,13 @@ type Settings = {
   planner?: Planner
 }
 type Auth = { user: User; token: string }
+function originAllowed(req: Request, origin: string, localUrl: string, publicOrigin?: string) {
+  const port = localUrl.slice(localUrl.lastIndexOf(':') + 1)
+  const allowed = [localUrl, `http://localhost:${port}`, `http://0.0.0.0:${port}`, publicOrigin]
+  if (allowed.includes(origin)) return true
+  const site = req.get('Sec-Fetch-Site')
+  return site === 'same-origin' || site === 'none'
+}
 function stream(res: Response) {
   res.set({
     'Content-Type': 'text/event-stream',
@@ -55,15 +62,16 @@ export async function start(options: Settings = {}) {
   const app = express()
   let url: string
   app.disable('x-powered-by')
+  if (process.env.NODE_ENV === 'production' || process.env.CURSOR_APP_ID) app.set('trust proxy', 1)
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store',
       'Content-Security-Policy':
-        "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "default-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     })
     const origin = req.get('Origin')
-    if (origin && ![url, url.replace('127.0.0.1', 'localhost'), options.origin].includes(origin)) {
+    if (origin && !originAllowed(req, origin, url, options.origin)) {
       res.status(403).json({ code: 'ORIGIN', message: 'Origin is not allowed.' })
       return
     }

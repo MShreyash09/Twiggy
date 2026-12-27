@@ -40,6 +40,20 @@ test('bearer authentication, origin and strict profile validation', async () => 
     (await fetch(url + '/mcp', { method: 'POST', headers: { Origin: 'https://other.example' } })).status,
     403,
   )
+  assert.equal(
+    (
+      await fetch(url + '/api/eval/token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://published.example',
+          'Sec-Fetch-Site': 'same-origin',
+        },
+        body: JSON.stringify({ city: 'Bengaluru', diet: 'veg' }),
+      })
+    ).status,
+    200,
+  )
 })
 test('signup, login, profile update and revocation', async () => {
   const credentials = { email: 'person@example.com', password: 'sample-pass-12345' }
