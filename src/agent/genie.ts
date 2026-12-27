@@ -10,7 +10,6 @@ export type Conversation = {
   cancelId?: string
   limit?: number
   restrictions?: Search
-  lastSeen: number
   selection?: Selection
   requestedQuantity?: number
 }

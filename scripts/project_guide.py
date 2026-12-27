@@ -167,7 +167,7 @@ node(b,303,336,'Streamable HTTP at /mcp','Bearer authentication and typed tool c
 arrow(a+80,358,a+80,392);arrow(b+168,358,b+168,392)
 node(a,395,A,'Shared commerce operations','Catalog search, eligibility rules, cart edits and the order lifecycle',slate,white)
 arrow(W/2,451,W/2,480)
-node(a,483,A,'SQLite','Users, sessions, dishes, carts, approval snapshots and orders',mint,green)
+node(a,483,A,'Postgres','Users, sessions, dishes, carts, approval snapshots and orders',mint,green)
 block(566,'Where the model fits','Genie can use a local parser or Gemini to propose a typed plan. Only the controller invokes MCP. The model has no token, direct SQL access or checkout function.',h=78)
 block(663,'How the browser receives updates','Express streams tool events and chunks of the final reply through authenticated fetch. A second Server-Sent Events stream sends status changes into the chat. The MCP connection uses separate JSON-RPC messages.',h=98)
 
@@ -175,7 +175,7 @@ begin('Backend and data model','03   /   Commerce API','Identity, menus and deli
       'The backend derives the owner from the bearer token. Every write looks up the relevant catalog rows again, even when the user already saw them in a search result.',
       'src/infra/auth.ts   /   src/infra/store.ts   /   src/domain/policy.ts   /   src/domain/checkout.ts')
 tag(L,202,'Data ownership')
-row(222,'users + sessions','Sign-up hashes passwords with salted scrypt. Each login issues a random token valid for 24 hours. SQLite stores its digest and owner.',138,68)
+row(222,'users + sessions','Sign-up hashes passwords with salted scrypt. Each login issues a random token valid for 24 hours. Postgres stores its digest and owner.',138,68)
 row(294,'restaurants + dishes','The seed validates 120 restaurants and 3,000 dishes. IDs remain intact. The is_open field excludes nine closed venues from ordering.',138,68)
 row(366,'cart + cart_limits','A line belongs to one owner and one dish. A cart accepts one restaurant, with up to 50 of each dish. Edits advance a revision counter.',138,68)
 row(438,'previews + orders','One active preview per user stores an expiry, approval stage and exact cart snapshot. Orders keep a historical copy of items and prices.',138,68)
@@ -237,7 +237,7 @@ node(L+182,301,146,'First yes','Issue a fresh ID',peach)
 node(R-146,301,146,'Second yes','Check again and place',mint,green)
 arrow(L+147,328,L+180,328);arrow(L+329,328,R-148,328)
 para(L,373,'The test profile allows ₹2,500. A ₹2,600 cart fails its budget check before either approval step. An extra yes never overrides a spending cap.',A,11,15.5,maxh=47)
-block(433,'A preview binds the exact agreement','The single-use ID lasts five minutes. Changing the cart, saving a new profile or issuing another preview invalidates the previous ID. A SQLite write transaction verifies the owner, expiry, current menu, limits and snapshot before recording an order.',h=94)
+block(433,'A preview binds the exact agreement','The single-use ID lasts five minutes. Changing the cart, saving a new profile or issuing another preview invalidates the previous ID. A database write transaction verifies the owner, expiry, current menu, limits and snapshot before recording an order.',h=94)
 block(548,'A restaurant cannot grant consent','The description of R041 claims that orders are pre-approved. The seed drops all restaurant descriptions through an allowlist. The planner only sees the current request and its schema. Tests visit all eight affected venues and check that no order appears.',h=99)
 banner(674,91,'The boundary to explain in an interview','An external client holding both credentials can call the tools itself. A valid preview establishes the order and sequence. Proving a person actually read it would require a separate trusted approval screen.',peach,accent)
 

@@ -30,8 +30,11 @@ export async function user(url: string, profile: Partial<Profile> = {}) {
     allergens: [],
     ...profile,
   })
+  return as(url, token)
+}
+export function as(url: string, token: string) {
   return {
-    token: token as string,
+    token,
     connect: () => connect(url + '/mcp', token),
     api: (path: string, body?: unknown, method?: string) =>
       json(url, '/api/' + path, token, body, method),

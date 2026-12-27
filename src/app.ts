@@ -1,16 +1,19 @@
 import express, { type Request, type Response, type NextFunction } from 'express'
 import { once } from 'node:events'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { openStore } from './infra/store.ts'
 import { Accounts, digest } from './infra/auth.ts'
+import { Conversations } from './infra/conversations.ts'
 import { Catalog } from './domain/catalog.ts'
 import { Checkout } from './domain/checkout.ts'
 import { RuleError, requireRule } from './domain/policy.ts'
 import { operations } from './commerce.ts'
 import { handleMcp } from './mcp/server.ts'
 import { connect } from './mcp/client.ts'
-import { Genie, emptyUsage, type Conversation } from './agent/genie.ts'
+import { Genie, emptyUsage } from './agent/genie.ts'
 import { LocalPlanner, type Planner } from './agent/planner.ts'
 import {
   tools,
@@ -31,10 +34,10 @@ type Settings = {
   planner?: Planner
 }
 type Auth = { user: User; token: string }
-function originAllowed(req: Request, origin: string, localUrl: string, publicOrigin?: string) {
-  const port = localUrl.slice(localUrl.lastIndexOf(':') + 1)
-  const allowed = [localUrl, `http://localhost:${port}`, `http://0.0.0.0:${port}`, publicOrigin]
-  if (allowed.includes(origin)) return true
+function originAllowed(req: Request, origin: string, localUrl?: string, publicOrigin?: string) {
+  if (origin === publicOrigin) return true
+  if (localUrl && [localUrl, localUrl.replace('127.0.0.1', 'localhost')].includes(origin)) return true
+  // The published host hides the public address from the app, so trust the browser's own verdict.
   const site = req.get('Sec-Fetch-Site')
   return site === 'same-origin' || site === 'none'
 }
@@ -48,7 +51,7 @@ function stream(res: Response) {
   return (value: unknown) => res.write('data: ' + JSON.stringify(value) + '\n\n')
 }
 
-export async function start(options: Settings = {}) {
+export async function createApp(options: Settings = {}) {
   const db = await openStore(options.file ?? ':memory:')
   const now = options.now ?? Date.now
   const accounts = new Accounts(db, now)
@@ -56,11 +59,20 @@ export async function start(options: Settings = {}) {
   const checkout = new Checkout(db, catalog, now)
   const ops = operations(catalog, checkout)
   const planner = options.planner ?? new LocalPlanner()
-  const sessions = new Map<string, Conversation>()
-  const busy = new Set<string>()
+  const conversations = new Conversations(db, now)
   const attempts = new Map<string, { reset: number; count: number }>()
   const app = express()
-  let url: string
+  let url: string | undefined
+  let listening: Promise<Server> | undefined
+  function listen(port = 0, host = '127.0.0.1') {
+    listening ??= (async () => {
+      const server = app.listen(port, host)
+      await once(server, 'listening')
+      url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+      return server
+    })()
+    return listening
+  }
   app.disable('x-powered-by')
   if (process.env.NODE_ENV === 'production' || process.env.CURSOR_APP_ID) app.set('trust proxy', 1)
   app.use((req, res, next) => {
@@ -78,9 +90,10 @@ export async function start(options: Settings = {}) {
     next()
   })
   app.use(express.json({ limit: '32kb' }))
-  app.get('/health', (_req, res) =>
-    res.json({ ok: true, planner: planner instanceof LocalPlanner ? 'local' : 'gemini' }),
-  )
+  app.get('/health', async (_req, res) => {
+    await db.query('SELECT 1')
+    res.json({ ok: true, planner: planner instanceof LocalPlanner ? 'local' : 'gemini' })
+  })
   app.use(['/api/auth', '/api/eval/token'], (req, res, next) => {
     const ip = req.ip ?? 'local'
     const nowMs = now()
@@ -119,13 +132,13 @@ export async function start(options: Settings = {}) {
     const profile = profileSchema.parse(req.body)
     const { token, user }: Auth = res.locals.auth
     await accounts.update(user, profile)
-    sessions.delete(digest(token))
+    await conversations.forget(digest(token))
     res.json(profile)
   })
   app.post('/api/auth/logout', async (_req, res) => {
     const { token } = res.locals.auth
     await accounts.logout(token)
-    sessions.delete(digest(token))
+    await conversations.forget(digest(token))
     res.sendStatus(204)
   })
   function rest(name: Tool) {
@@ -152,44 +165,38 @@ export async function start(options: Settings = {}) {
     const push = stream(res)
     push(last)
     if (['DELIVERED', 'CANCELLED'].includes(last.status)) return void res.end()
-    const timer = setInterval(() => {
-      void (async () => {
-        try {
-          const order = await checkout.track(await accounts.resolve(token), id)
-          if (order.status !== last.status) {
-            push(order)
-            last = order
-          }
-          if (['DELIVERED', 'CANCELLED'].includes(last.status)) res.end()
-        } catch {
-          res.end()
-        }
-      })()
-    }, 1000)
-    res.on('close', () => clearInterval(timer))
+    let open = true
+    res.on('close', () => (open = false))
+    try {
+      while (open && !['DELIVERED', 'CANCELLED'].includes(last.status)) {
+        await delay(1000)
+        const order = await checkout.track(await accounts.resolve(token), id)
+        if (open && order.status !== last.status) push(order)
+        last = order
+      }
+    } catch {
+      // An expired session or a database failure ends the stream. The client can reconnect.
+    }
+    res.end()
   })
-  app.delete('/api/chat', (_req, res) => {
-    const key = digest(res.locals.auth.token)
-    requireRule(!busy.has(key), 'BUSY', 'Wait for the current reply.')
-    sessions.delete(key)
+  app.delete('/api/chat', async (_req, res) => {
+    await conversations.clear(digest(res.locals.auth.token))
     res.sendStatus(204)
   })
   app.post('/api/chat', async (req, res) => {
     const { text } = z.strictObject({ text: z.string().trim().min(1).max(600) }).parse(req.body)
     const { token, user }: Auth = res.locals.auth
-    const key = digest(token)
-    requireRule(!busy.has(key), 'BUSY', 'Wait for the current reply.')
-    busy.add(key)
-    for (const [id, s] of sessions) if (now() - s.lastSeen > 3600000) sessions.delete(id)
-    const state = sessions.get(key) ?? { lastSeen: now() }
-    state.lastSeen = now()
-    sessions.set(key, state)
+    const { state, save } = await conversations.begin(digest(token))
     const emit: (e: ChatEvent) => void = stream(res)
     try {
+      // The agent is a real HTTP MCP client. A serverless instance opens this loopback port on first use.
+      await listen()
       const mcp = await connect(url + '/mcp', token, emit)
       try {
         const agent = new Genie(mcp.port, planner, state, user.profile)
         const reply = await agent.run(text)
+        // Save first: the next turn may arrive as soon as the reply is visible.
+        await save()
         for (const part of reply.text.match(/[\s\S]{1,20}/gu) ?? []) {
           emit({ type: 'text', text: part })
           await delay(12)
@@ -201,6 +208,7 @@ export async function start(options: Settings = {}) {
     } catch (err) {
       state.pending = undefined
       state.cancelId = undefined
+      await save().catch(() => undefined)
       console.error(
         'Chat request failed',
         err instanceof Error ? err.name : 'unknown',
@@ -215,7 +223,6 @@ export async function start(options: Settings = {}) {
         usage: emptyUsage(),
       })
     } finally {
-      busy.delete(key)
       res.end()
     }
   })
@@ -236,13 +243,14 @@ export async function start(options: Settings = {}) {
     console.error('Unexpected request error', err instanceof Error ? err.name : 'unknown')
     res.status(500).json({ message: 'Request failed.' })
   })
-  const server = app.listen(options.port ?? 0, options.host ?? '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  if (!address || typeof address === 'string') throw new Error('Missing HTTP port')
-  url = 'http://127.0.0.1:' + address.port
+  return { app, db, listen }
+}
+
+export async function start(options: Settings = {}) {
+  const { db, listen } = await createApp(options)
+  const server = await listen(options.port, options.host)
   return {
-    url,
+    url: 'http://127.0.0.1:' + (server.address() as AddressInfo).port,
     db,
     close: async () => {
       const done = new Promise<void>((resolve) => server.close(() => resolve()))

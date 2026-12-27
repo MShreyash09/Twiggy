@@ -1,28 +1,37 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dishSchema, restaurantSchema } from '../contracts.ts'
-import { openDb, type Db } from './db.ts'
+import { openPglite, openPostgres, type Db, type Queryable } from './db.ts'
 
 export function dataset(file: string) {
   return JSON.parse(readFileSync(join('twiggy_genie_v1 dataset', file + '.json'), 'utf8'))
 }
 
-export async function openStore(path = ':memory:') {
-  const db = await openDb(path === ':memory:')
-  await db.tx(async (tx) => {
-    for (const r of restaurantSchema.array().parse(dataset('restaurants')))
-      await tx.run('INSERT INTO restaurants(id,city,data) VALUES($1,$2,$3) ON CONFLICT (id) DO NOTHING', [
-        r.id,
-        r.city,
-        JSON.stringify(r),
-      ])
-    for (const d of dishSchema.array().parse(dataset('dishes')))
-      await tx.run(
-        'INSERT INTO dishes(id,restaurant,data) VALUES($1,$2,$3) ON CONFLICT (id) DO NOTHING',
-        [d.id, d.restaurant_id, JSON.stringify(d)],
-      )
-  })
-  return db
+export async function seed(db: Queryable) {
+  const restaurants = restaurantSchema.array().parse(dataset('restaurants'))
+  const dishes = dishSchema.array().parse(dataset('dishes'))
+  await db.run(
+    `INSERT INTO restaurants(id,city,data) SELECT * FROM unnest($1::text[],$2::text[],$3::text[])
+    ON CONFLICT (id) DO NOTHING`,
+    [
+      restaurants.map((r) => r.id),
+      restaurants.map((r) => r.city),
+      restaurants.map((r) => JSON.stringify(r)),
+    ],
+  )
+  await db.run(
+    `INSERT INTO dishes(id,restaurant,data) SELECT * FROM unnest($1::text[],$2::text[],$3::text[])
+    ON CONFLICT (id) DO NOTHING`,
+    [dishes.map((d) => d.id), dishes.map((d) => d.restaurant_id), dishes.map((d) => JSON.stringify(d))],
+  )
 }
 
-export type { Db }
+// Hosted Postgres is migrated and seeded by src/migrate.ts during the build, not on each cold start.
+export async function openStore(path = ':memory:'): Promise<Db> {
+  const url = process.env.DATABASE_URL?.trim()
+  if (url) return openPostgres(url)
+  if (process.env.CURSOR_APP_ID) throw new Error('DATABASE_URL is not set on the published host.')
+  const db = await openPglite(path)
+  await seed(db)
+  return db
+}

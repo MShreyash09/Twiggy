@@ -38,20 +38,16 @@ export class Accounts {
         [id, credentials?.email ?? null, hash, JSON.stringify(profile)],
       )
       requireRule(changes, 'EMAIL_TAKEN', 'Email already in use.')
-      const token = secret()
-      await tx.run('INSERT INTO sessions(digest,owner,expires) VALUES($1,$2,$3)', [
-        digest(token),
-        id,
-        this.now() + 86400000,
-      ])
-      return { token }
+      return this.issue(id)
     })
   }
   async login(email: string, password: string) {
-    const row = (await this.db.query<{ id: string; password: string | null }>(
-      'SELECT id,password FROM users WHERE email=$1',
-      [email],
-    ))[0]
+    const row = (
+      await this.db.query<{ id: string; password: string | null }>(
+        'SELECT id,password FROM users WHERE email=$1',
+        [email],
+      )
+    )[0]
     const [salt, hash] = String(row?.password ?? 'unknown:').split(':')
     const key = await derive(password, salt)
     requireRule(

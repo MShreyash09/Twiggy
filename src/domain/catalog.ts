@@ -9,7 +9,9 @@ export class Catalog {
     private now: () => number,
   ) {}
   async restaurant(id: string): Promise<Restaurant> {
-    const row = (await this.db.query<{ data: string }>('SELECT data FROM restaurants WHERE id=$1', [id]))[0]
+    const row = (
+      await this.db.query<{ data: string }>('SELECT data FROM restaurants WHERE id=$1', [id])
+    )[0]
     requireRule(row, 'RESTAURANT', 'Unknown restaurant.', 404)
     return JSON.parse(String(row.data))
   }
@@ -21,12 +23,18 @@ export class Catalog {
   async menu(p: Profile, id: string) {
     const restaurant = await this.restaurant(id)
     requireRule(restaurant.city === p.city, 'CITY', 'This restaurant is outside your city.')
+    const rows = await this.db.query<{ data: string }>(
+      'SELECT data FROM dishes WHERE restaurant=$1 ORDER BY id',
+      [id],
+    )
+    return { restaurant, dishes: this.servable(p, restaurant, rows) }
+  }
+  private servable(p: Profile, restaurant: Restaurant, rows: { data: string }[]) {
     const travel = travelMinutes(p, restaurant)
-    const dishes = (await this.db.query<{ data: string }>('SELECT data FROM dishes WHERE restaurant=$1 ORDER BY id', [id]))
-      .map((row): Dish => JSON.parse(String(row.data)))
+    return rows
+      .map((row): Dish => JSON.parse(row.data))
       .filter((d) => compatible(p, d))
       .map((d) => ({ ...d, eta_minutes: travel + d.prep_minutes }))
-    return { restaurant, dishes }
   }
   private async recentDishes(user: User) {
     const counts = new Map<string, number>()
@@ -54,6 +62,14 @@ export class Catalog {
       : undefined
     const matches = []
     const name = q.query?.toLowerCase() ?? ''
+    const dishes = Map.groupBy(
+      await this.db.query<{ restaurant: string; data: string }>(
+        `SELECT d.restaurant,d.data FROM dishes d JOIN restaurants r ON r.id=d.restaurant
+        WHERE r.city=$1 ORDER BY d.id`,
+        [p.city],
+      ),
+      (row) => row.restaurant,
+    )
     for (const row of await this.db.query<{ data: string }>(
       'SELECT data FROM restaurants WHERE city=$1 ORDER BY id',
       [p.city],
@@ -69,8 +85,7 @@ export class Catalog {
       const venue = /\d$/.test(name)
         ? r.name.toLowerCase() === name
         : r.name.toLowerCase().includes(name)
-      const menu = await this.menu(p, r.id)
-      const [best] = menu.dishes
+      const [best] = this.servable(p, r, dishes.get(r.id) ?? [])
         .filter(
           (d) =>
             d.id !== q.exclude_dish &&

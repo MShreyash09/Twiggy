@@ -27,7 +27,10 @@ async function request(path: string, body?: unknown, method?: string, signal?: A
     body: body ? JSON.stringify(body) : undefined,
   })
   if (!response.ok) {
-    const error = await response.json()
+    // A proxy or host error page is not JSON.
+    const error = await response
+      .json()
+      .catch(() => ({ message: 'Twiggy’s server is unavailable right now. Please try again shortly.' }))
     if (error.code === 'AUTH' && token()) reset()
     throw new Error(error.message)
   }

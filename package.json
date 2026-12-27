@@ -8,12 +8,13 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "build": "npm run check && vite build && tsc --noEmit false --rewriteRelativeImportExtensions --outDir build && node scripts/migrate.mjs",
+    "build": "npm run check && vite build && tsc --noEmit false --rewriteRelativeImportExtensions --outDir build && node build/src/migrate.js",
     "start": "node build/src/main.js",
     "dev": "vite build && tsx watch src/main.ts",
     "test": "tsx --test tests/*.test.ts",
     "eval": "tsx scripts/eval.ts",
     "smoke": "tsx scripts/smoke.ts",
+    "live": "tsx scripts/live.ts",
     "demo": "tsx scripts/demo.ts",
     "browser": "tsx scripts/browser.ts",
     "format": "prettier --write --no-semi --single-quote --print-width 105 src web scripts tests index.html"
