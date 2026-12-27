@@ -231,7 +231,7 @@ function App() {
           <div className="chatbar row spread">
             <span className="row">
               <span className="dot" />
-              Genie {mode === 'gemini' ? '· Gemini' : '· Local'}
+              Genie {mode === 'xai' ? '· xAI' : mode === 'gemini' ? '· Gemini' : '· Local'}
             </span>
             {turns.length > 0 && (
               <button
@@ -344,7 +344,7 @@ function App() {
             <small className="row">
               <ShieldCheck size={15} />
               You’ll always review your order before it’s placed.
-              {mode === 'gemini' && ' Messages are processed by Google Gemini.'}
+              {mode === 'xai' && ' Messages are processed by xAI.'}
             </small>
           </div>
         </section>

@@ -5,7 +5,7 @@ The three components run in one Node process, either a local server or a serverl
 ```mermaid
 flowchart LR
     V[React] -->|POST chat| A[Genie controller]
-    A -->|interpret and phrase| P[Local or Gemini planner]
+    A -->|interpret and phrase| P[Local or xAI planner]
     A --> C[Official SDK client]
     C -->|HTTP bearer| M[MCP at /mcp]
     X[Inspector] -->|HTTP bearer| M
@@ -35,7 +35,7 @@ flowchart LR
 | [commerce.ts](src/commerce.ts) | Dispatch table shared by MCP and REST |
 | [mcp/server.ts](src/mcp/server.ts) | Converts each typed operation to an MCP tool and maps policy errors |
 | [mcp/client.ts](src/mcp/client.ts) | Talks to the HTTP server and validates structured results |
-| [agent/planner.ts](src/agent/planner.ts), [agent/gemini.ts](src/agent/gemini.ts) | Interchangeable request interpreters. Gemini also writes an opening line, checked by [wording.ts](src/agent/wording.ts), and [guarded.ts](src/agent/guarded.ts) falls back to the local planner |
+| [agent/planner.ts](src/agent/planner.ts), [agent/xai.ts](src/agent/xai.ts) | Interchangeable request interpreters. xAI also writes an opening line, checked by [wording.ts](src/agent/wording.ts), and [guarded.ts](src/agent/guarded.ts) falls back to the local planner |
 | [agent/genie.ts](src/agent/genie.ts) | Conversation decisions, sequencing and approval handling |
 | [web](web) | React chat, trace, live cart, profile form and order stream |
 | [scripts](scripts), [tests](tests) | Scenario grader, smoke test, browser exercise, CLI demo and regression suite |
@@ -95,7 +95,7 @@ The controller keeps at most three distinct choices for the next turn. When a us
 
 ## Threat model and limitations
 
-The strongest defense against restaurant instructions is to exclude free-text descriptions while seeding. This removes eight hostile strings before any model or tool sees them. Gemini receives the current message, up to six recent turns, dish names and the displayed result without the delivery address. It has no credentials, checkout function or SQL access. Its text is shown only after a check for unknown numbers, allergy claims and order status. Even a compromised planner can propose an unwanted cart edit, so preview and business checks are essential. [OWASP's prompt injection guide](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) discusses separating untrusted content and validating actions.
+The strongest defense against restaurant instructions is to exclude free-text descriptions while seeding. This removes eight hostile strings before any model or tool sees them. xAI receives the current message, up to six recent turns, dish names and the displayed result without the delivery address. It has no credentials, checkout function or SQL access. Its text is shown only after a check for unknown numbers, allergy claims and order status. Even a compromised planner can propose an unwanted cart edit, so preview and business checks are essential. If the key is missing, or xAI errors, times out or hits a limit, chat continues on the local planner. [OWASP's prompt injection guide](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) discusses separating untrusted content and validating actions.
 
 These checks assume that structured dataset values are correct. They cannot detect mislabeled ingredients or every natural-language restriction. The exact request interpreter is less capable than unrestricted dialogue. Multi-turn memory consists of the actual cart, pending state and filters, plus a single-line repeat from the latest order. Chat state and its per-chat lock are stored in the `conversations` table and pruned after an hour of inactivity, so a reply can reach a different instance from the preview. The auth rate limit is still counted per process.
 

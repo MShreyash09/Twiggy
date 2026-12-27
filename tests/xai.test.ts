@@ -3,59 +3,59 @@ import assert from 'node:assert/strict'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { start, user } from '../scripts/harness.ts'
-import { GeminiPlanner } from '../src/agent/gemini.ts'
+import { XaiPlanner } from '../src/agent/xai.ts'
 import { menu } from '../src/agent/menu.ts'
 import { checkWording } from '../src/agent/wording.ts'
 import { plannerFromEnv } from '../src/config.ts'
 import { dataset } from '../src/infra/store.ts'
 
-type Call = { contents: { role: string; parts: { text: string }[] }[]; tools?: unknown }
+type Call = { input: { role: string; content: string }[]; tools?: unknown }
 let model: Server
 let app: Awaited<ReturnType<typeof start>>
 let calls: Call[] = []
 let plan: Record<string, unknown> = {}
 let line = ''
 let status = 200
+let hang = false
 before(async () => {
   model = createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
-    // Port scanners on development machines send bodyless requests.
     if (req.method !== 'POST') return void res.end()
     const call: Call = JSON.parse(body)
     calls.push(call)
-    const part = call.tools ? { functionCall: { name: 'plan_meal', args: plan } } : { text: line }
+    if (hang) return
+    const output = call.tools
+      ? [{ type: 'function_call', name: 'plan_meal', arguments: JSON.stringify(plan) }]
+      : [{ type: 'message', content: [{ type: 'output_text', text: line }] }]
     res.writeHead(status, { 'Content-Type': 'application/json' })
     res.end(
       JSON.stringify(
         status === 200
-          ? {
-              candidates: [{ content: { role: 'model', parts: [part] } }],
-              usageMetadata: { promptTokenCount: 10, totalTokenCount: 15 },
-            }
+          ? { output, usage: { input_tokens: 10, output_tokens: 5 } }
           : { error: { code: status, message: 'unavailable' } },
       ),
     )
   })
   await new Promise<void>((resolve) => model.listen(0, '127.0.0.1', resolve))
-  process.env.GOOGLE_GEMINI_BASE_URL = 'http://127.0.0.1:' + (model.address() as AddressInfo).port
-  app = await start({ planner: new GeminiPlanner('test-key'), llmDailyLimit: 30 })
+  const base = 'http://127.0.0.1:' + (model.address() as AddressInfo).port
+  app = await start({ planner: new XaiPlanner('test-key', 'grok-4.7', fetch, base), llmDailyLimit: 30 })
 })
 after(async () => {
-  delete process.env.GOOGLE_GEMINI_BASE_URL
   await app.close()
   model.close()
 })
 beforeEach(() => {
   calls = []
   status = 200
+  hang = false
 })
 
-test('a key enables Gemini unless PLANNER=local', () => {
+test('a key enables xAI unless PLANNER=local, and a missing key stays local', () => {
   assert.equal(plannerFromEnv({}), undefined)
-  assert.equal(plannerFromEnv({ GEMINI_API_KEY: 'k', PLANNER: 'local' }), undefined)
-  assert.ok(plannerFromEnv({ GEMINI_API_KEY: 'k' }))
-  assert.throws(() => plannerFromEnv({ PLANNER: 'gemini' }))
+  assert.equal(plannerFromEnv({ XAI_API_KEY: 'k', PLANNER: 'local' }), undefined)
+  assert.ok(plannerFromEnv({ XAI_API_KEY: 'k' }))
+  assert.equal(plannerFromEnv({ PLANNER: 'xai' }), undefined)
 })
 test('the prompt menu matches the dataset', () => {
   const names = (dataset('dishes') as { name: string }[]).map((d) => d.name.split(' (')[0])
@@ -78,7 +78,7 @@ test('model wording leads the reply while facts, address and approval stay in co
   const again = await a.chat('sure, go ahead')
   assert.equal(again.reply.outcome, 'preview')
   assert.ok(!again.trace.some((t) => t.tool === 'place_order'))
-  assert.match(JSON.stringify(calls.at(-1)!.contents), /long day/)
+  assert.match(JSON.stringify(calls.at(-1)!.input), /long day/)
   assert.doesNotMatch(JSON.stringify(calls), /Secret Lane/)
   assert.equal((await a.chat('yes')).reply.outcome, 'ordered')
 
@@ -103,7 +103,7 @@ test('invented facts are replaced by the fixed wording', async () => {
     assert.equal(checkWording(bad, ['₹200']), undefined, bad)
   assert.equal(checkWording('Under ₹1,200 it is', ['under 1200']), 'Under ₹1,200 it is')
 })
-test('chat keeps working when Gemini fails or the limit is reached', async () => {
+test('chat keeps working when xAI fails, times out or the limit is reached', async () => {
   const a = await user(app.url)
   status = 429
   const failed = await a.chat('order chilli paneer')
@@ -111,6 +111,11 @@ test('chat keeps working when Gemini fails or the limit is reached', async () =>
   assert.equal(failed.usage.planner, 'local')
   assert.equal(calls.length, 1)
   status = 200
+  hang = true
+  const timed = await a.chat('order chilli paneer')
+  hang = false
+  assert.equal(timed.reply.outcome, 'preview')
+  assert.equal(timed.usage.planner, 'local')
   plan = { action: 'clarify', message: 'Hello there!' }
   for (let i = 0; i < 30; i++) await a.chat('hello')
   calls = []

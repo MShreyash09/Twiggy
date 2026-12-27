@@ -17,6 +17,7 @@ import { connect } from './mcp/client.ts'
 import { Genie, emptyUsage } from './agent/genie.ts'
 import { GuardedPlanner } from './agent/guarded.ts'
 import { LocalPlanner, type Planner } from './agent/planner.ts'
+import { XaiPlanner } from './agent/xai.ts'
 import {
   tools,
   loginSchema,
@@ -96,7 +97,7 @@ export async function createApp(options: Settings = {}) {
   app.use(express.json({ limit: '32kb' }))
   app.get('/health', async (_req, res) => {
     await db.query('SELECT 1')
-    res.json({ ok: true, planner: planner instanceof LocalPlanner ? 'local' : 'gemini' })
+    res.json({ ok: true, planner: planner instanceof XaiPlanner ? 'xai' : 'local' })
   })
   app.use(['/api/auth', '/api/eval/token'], (req, res, next) => {
     const ip = req.ip ?? 'local'

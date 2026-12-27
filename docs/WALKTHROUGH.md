@@ -58,7 +58,7 @@ TypeScript catches mistakes in code before execution. Network JSON has no TypeSc
 
 ## Lesson 3 · Understand tool calling and conversations
 
-Read [planner.ts](../src/agent/planner.ts), [gemini.ts](../src/agent/gemini.ts) and [genie.ts](../src/agent/genie.ts). The local planner recognizes supported expressions. The optional Gemini planner receives a schema for one proposal called `plan_meal`. It can suggest a search or edit. The controller deterministically chooses MCP calls. This is a constrained workflow with a model at the interpretation step and for one opening line. It is not an autonomous model choosing every next tool.
+Read [planner.ts](../src/agent/planner.ts), [xai.ts](../src/agent/xai.ts) and [genie.ts](../src/agent/genie.ts). The local planner recognizes supported expressions. The optional xAI planner receives a schema for one proposal called `plan_meal`. It can suggest a search or edit. The controller deterministically chooses MCP calls. This is a constrained workflow with a model at the interpretation step and for one opening line. It is not an autonomous model choosing every next tool.
 
 For the first sample, set Bengaluru, veg, peanut allergy and a budget of ₹500. Ask for something spicy under ₹300 in 30 minutes. Expand the trace.
 
@@ -104,7 +104,7 @@ A **direct injection** comes from user text asking the assistant to disregard in
 
 **Exercise.** Imagine removing every keyword check from Genie. Which protections survive? What if restaurant names, rather than descriptions, became malicious?
 
-**Check yourself.** Authentication, schemas, description exclusion, dietary checks, spending limits and confirmation transactions still operate. Names are displayed as text and also enter the Gemini prompt as data. Another host could feed them into its own model. Treat all displayed catalog text as untrusted, keep actions permissioned, and add adversarial fixtures for the new field. Never claim every possible injection is solved.
+**Check yourself.** Authentication, schemas, description exclusion, dietary checks, spending limits and confirmation transactions still operate. Names are displayed as text and also enter the xAI prompt as data. Another host could feed them into its own model. Treat all displayed catalog text as untrusted, keep actions permissioned, and add adversarial fixtures for the new field. Never claim every possible injection is solved.
 
 ## Lesson 6 · Explain a real failed check
 

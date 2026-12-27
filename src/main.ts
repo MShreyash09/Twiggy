@@ -11,7 +11,7 @@ const server = await start({
   planner,
   llmDailyLimit: llmDailyLimit(),
 })
-console.log(`Twiggy Genie at ${server.url} · ${planner ? 'Gemini' : 'local'} planner`)
+console.log(`Twiggy Genie at ${server.url} · ${planner ? 'xAI' : 'local'} planner`)
 for (const signal of ['SIGTERM', 'SIGINT'])
   process.once(signal, async () => {
     await server.close()

@@ -1,10 +1,10 @@
 # From local demo to a hosted submission
 
-The workspace is local. No remote repository, public URL, hosting account or paid resource was created. The brief asks for a new public GitHub repository and a reachable MCP service before submission.
+The live site is [https://twiggy-genie.apps.grok.bot](https://twiggy-genie.apps.grok.bot). The brief asks for a public GitHub repository and a reachable MCP service.
 
 ## Check the local build
 
-Use Node 26, npm and the original JSON folder. From the project root run `npm ci`, `npm run build`, `npm test`, `npm run eval` and `npm run demo`. The optional `npm run browser` uses installed Chrome. Review the offline report and update README timing if you replace the recorded run. Gemini is opt-in and is unnecessary for this checklist.
+Use Node 26, npm and the original JSON folder. From the project root run `npm ci`, `npm run build`, `npm test`, `npm run eval` and `npm run demo`. The optional `npm run browser` uses installed Chrome. Review the offline report and update README timing if you replace the recorded run. xAI is opt-in through `XAI_API_KEY` and is unnecessary for this checklist.
 
 ## Publish when ready
 
@@ -39,10 +39,10 @@ Free port 3000 first or use a different mapping and set PUBLIC_ORIGIN to the bro
 | PUBLIC_ORIGIN | Exact HTTPS origin, e.g. `https://your-app.example` without a trailing slash |
 | DB_PATH | Writable persistent directory for the embedded PGlite database, such as `/app/data/twiggy`. Ignored when `DATABASE_URL` is set |
 | DATABASE_URL | Optional Postgres connection string, kept in the server's secret manager. Run `npm run build` with it set to migrate and seed |
-| PLANNER | `local` keeps Gemini off. Otherwise a `GEMINI_API_KEY` turns it on |
-| GEMINI_API_KEY | Server secret manager only, never in Vite variables or source |
-| GEMINI_MODEL | Optional override for `gemini-3.1-flash-lite` |
-| GEMINI_DAILY_LIMIT | Gemini calls allowed per day across all users, default 1000 |
+| PLANNER | `local` keeps xAI off. Otherwise an `XAI_API_KEY` turns it on. A missing key falls back to the local planner |
+| XAI_API_KEY | Server secret manager only, never in Vite variables or source |
+| XAI_MODEL | Optional override for `grok-4.7` |
+| XAI_DAILY_LIMIT | xAI calls allowed per day across all users, default 1000 |
 
 Use a single instance with PGlite, on persistent storage. Several instances need `DATABASE_URL`. Proxy `Authorization` and POST bodies unchanged, disable buffering for event streams and allow at least 90 seconds for tracking. Keep loopback access on the same application port so Genie's MCP client can call the service. Configure a rate limit at the edge for auth, evaluation accounts and chat, with enough room for the evaluator. Avoid showing tokens in logs. Do not enable publicly accessible paid inference without spending limits. Use synthetic data for this exercise.
 
