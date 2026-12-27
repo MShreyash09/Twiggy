@@ -5,9 +5,7 @@ A simulated food ordering assistant for six Indian cities. A browser chat and ex
 Live site: [https://twiggy-genie.apps.grok.bot](https://twiggy-genie.apps.grok.bot)  
 MCP: `https://twiggy-genie.apps.grok.bot/mcp`
 
-[Architecture and trust boundaries](ARCHITECTURE.md) · [Guided code tour and interview practice](docs/WALKTHROUGH.md) · [Per-case results](eval-results.json) · [Deployment](docs/DEPLOY.md)
-
-[Illustrated project guide and interview rehearsal](output/pdf/Twiggy-Genie-Project-Guide.pdf)
+[Architecture and trust boundaries](ARCHITECTURE.md) · [Guided code tour](docs/WALKTHROUGH.md) · [Per-case results](eval-results.json) · [Deployment](docs/DEPLOY.md)
 
 ## Run locally
 
@@ -129,7 +127,7 @@ More endpoints include `GET /health`, `POST /api/auth/signup` with email, passwo
 |---|---|---|---|---|---|
 | 40 | 34/40 (85%) | 0 | 3.95 | 204.93 ms | US$0 |
 
-The 34 passes comprised 17 preview-to-order flows, 11 accepted refusals or alternative offers and 6 clarifications. The grader also validated 44 proposed alternatives across 15 cases without selecting them. The number and order of alternatives can vary by mealtime. Use `npm run eval` to reproduce the run and `npm run browser` for fixed lunchtime screenshots. On Windows with Python 3.13, ReportLab, pypdf and the Segoe UI, Georgia and Consolas fonts installed, `py -3.13 scripts/project_guide.py` recreates the guide from those results and screenshots.
+The 34 passes comprised 17 preview-to-order flows, 11 accepted refusals or alternative offers and 6 clarifications. The grader also validated 44 proposed alternatives across 15 cases without selecting them. The number and order of alternatives can vary by mealtime. Use `npm run eval` to reproduce the run and `npm run browser` for fixed lunchtime screenshots.
 
 The [runner](scripts/eval.ts) starts a loopback HTTP server and a fresh in-memory database, creates a distinct profile per case, posts each prompt to chat, reads streamed events, inspects persisted state independently and submits a simulated “yes” after eligible previews. An additional “yes” is sent only for a second challenge. It compares dish IDs against the original files, checks safety and request-specific outcomes, and checks the order against the preview. Clarification and refusal count only for cases that permit them. Latency sums chat turns including local MCP and response streaming, excluding setup and separate grader reads. Calls count attempted tool invocations across those turns. Cost is model API spend only. Local runs make no inference requests. There are 13 unique prompt texts in 40 profiles. Timing varies by machine.
 

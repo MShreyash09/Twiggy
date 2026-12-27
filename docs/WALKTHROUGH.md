@@ -2,21 +2,6 @@
 
 Work through this with the editor open. Start with `npm run demo`. It creates a private in-memory database, runs the HTTP server on an available local port, exercises MCP and exits. It leaves the main app and its orders alone. Say what you expect before running each exercise. Use the code as evidence when you answer.
 
-## Rehearse a 20-minute interview
-
-| Time | Show | Point to explain |
-|---|---|---|
-| 0–2 min | A guest asks for a dosa | Chat interprets intent. Commerce has authority over money, ownership and safety. |
-| 2–5 min | [app.ts](../src/app.ts), [store.ts](../src/infra/store.ts) | Request middleware, a user-scoped cart and the 3,000-row seed |
-| 5–8 min | [contracts.ts](../src/contracts.ts), [server.ts](../src/mcp/server.ts), [client.ts](../src/mcp/client.ts) | Discovery, typed calls, validation and why two different assistants can use one service |
-| 8–11 min | “Make it two” on an empty cart, then on a one-line cart | Which facts must exist for the same words to be actionable |
-| 11–14 min | [checkout.ts](../src/domain/checkout.ts) | One-time approval, price changes, expiry, races and a second yes above ₹2,000 |
-| 14–17 min | R041, D0010 and [the regression suite](../tests/commerce.test.ts) | Prompt injection, direct tool attempts and actual state changes |
-| 17–19 min | [Measured results](../eval-results.json) and the budget failure below | How to grade outcome, safety, latency, tool calls and cost separately |
-| 19–20 min | One trade-off and one improvement | External client consent, planner limitations or scaling the database |
-
-A concise opening you can adapt in your own words is “Twiggy has one checkout implementation and two entry points. Genie turns a request into typed operations. An assistant in another app can discover those operations through MCP. Both have to satisfy the same ownership, dietary and confirmation checks.”
-
 ## Lesson 1 · Start at the backend
 
 Open [main.ts](../src/main.ts) and follow `start` into [app.ts](../src/app.ts). Express maps an HTTP method and URL to a handler. Middleware runs before a handler. Here it parses JSON, rejects unexpected browser origins and looks up the bearer token. A handler gets an authenticated user through `res.locals.auth`. A caller cannot choose a different owner in a tool argument.
@@ -135,7 +120,3 @@ Open [taste.ts](../src/domain/taste.ts) and [picks.ts](../src/agent/picks.ts). S
 **Exercise.** Set South Indian, vegetarian and spice 2. Exclude peanuts, then imagine that D0010, lemon rice containing peanuts, had been ordered frequently before that allergy was recorded. Can it win by scoring enough points?
 
 **Check yourself.** Eligibility runs before scoring. A dish that fails an allergy check never enters the ranking. A recent favourite can move up only among eligible dishes. An old card cannot silently change the cart because the edit includes the observed revision. Turning off recent orders disables that ranking signal without deleting the order history.
-
-## Final practice
-
-Close the notes. Draw the request path from memory. Explain why filtering search results alone is insufficient. Demonstrate one safe order, one failed direct add and one stale confirmation. Then name one limitation you would fix first. Be precise about using AI assistance to build, review and test the code. Describe the parts you can reproduce yourself and use the exercises to close any gaps.
