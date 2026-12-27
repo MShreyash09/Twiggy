@@ -44,9 +44,13 @@ type Settings = {
 type Auth = { user: User; token: string }
 // Prefer the host-set client address. Ignore a caller-supplied X-Forwarded-For.
 function clientIp(req: Request) {
-  const platform = req.get('x-vercel-forwarded-for') || req.get('x-real-ip')
-  const value = platform?.split(',')[0]?.trim()
-  return value || req.socket.remoteAddress || 'local'
+  // These headers are trustworthy only when the published host overwrites them.
+  if (process.env.CURSOR_APP_ID || process.env.NODE_ENV === 'production') {
+    const platform = req.get('x-vercel-forwarded-for') || req.get('x-real-ip')
+    const value = platform?.split(',')[0]?.trim()
+    if (value) return value
+  }
+  return req.socket.remoteAddress || 'local'
 }
 function originAllowed(req: Request, origin: string, localUrl?: string, publicOrigin?: string) {
   if (origin === publicOrigin) return true
@@ -232,7 +236,16 @@ export async function createApp(options: Settings = {}) {
           emit({ type: 'text', text: part })
           await delay(12)
         }
-        emit({ type: 'done', reply, usage: agent.usage })
+        emit({
+          type: 'done',
+          reply,
+          usage: {
+            ...agent.usage,
+            ...(guarded instanceof GuardedPlanner && guarded.lastFailure
+              ? { fallback: guarded.lastFailure }
+              : {}),
+          },
+        })
       } finally {
         await mcp.close()
       }

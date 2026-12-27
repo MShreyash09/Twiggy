@@ -187,7 +187,12 @@ export type Outcome =
   | 'cancelled'
   | 'error'
   | 'suggestions'
-export type Usage = { planner: string; input: number; output: number }
+export type Usage = {
+  planner: string
+  input: number
+  output: number
+  fallback?: { status?: number; code: string }
+}
 export type PickCard = {
   dish_id: string
   quantity: number

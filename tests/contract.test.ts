@@ -51,7 +51,12 @@ test('a spoofed forwarded address does not open a new eval-token bucket', async 
     assert.equal(first.status, 200)
     const second = await fetch(limited.url + '/api/eval/token', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.11' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-For': '203.0.113.11',
+        'X-Real-IP': '203.0.113.12',
+        'X-Vercel-Forwarded-For': '203.0.113.13',
+      },
       body: JSON.stringify(body),
     })
     assert.equal(second.status, 429)
