@@ -4,7 +4,7 @@ The workspace is local. No remote repository, public URL, hosting account or pai
 
 ## Check the local build
 
-Use Node 26, npm and the original JSON folder. From the project root run `npm ci`, `npm run build`, `npm test`, `npm run eval` and `npm run demo`. The optional `npm run browser` uses installed Chrome. Review the offline report and update README timing if you replace the recorded run. Gemini is opt-in and is unnecessary for this checklist.
+Use Node 26, npm and the original JSON folder. From the project root run `npm ci`, `npm run build`, `npm test`, `npm run eval` and `npm run demo`. The optional `npm run browser` uses installed Chrome. Review the offline report and update README timing if you replace the recorded run. xAI is opt-in through `XAI_API_KEY` and is unnecessary for this checklist.
 
 ## Publish when ready
 
@@ -32,9 +32,9 @@ Free port 3000 first or use a different mapping and set PUBLIC_ORIGIN to the bro
 | PORT | The platform's assigned port, default 3000 |
 | PUBLIC_ORIGIN | Exact HTTPS origin, e.g. `https://your-app.example` without a trailing slash |
 | DB_PATH | Writable persistent path such as `/app/data/twiggy.sqlite`. Mount the containing directory for WAL files too |
-| PLANNER | `local` for reproducibility. Set `gemini` only after adding provider credentials and limits |
-| GEMINI_API_KEY | Server secret manager only, never in Vite variables or source |
-| GEMINI_MODEL | Optional override for `gemini-3.1-flash-lite` |
+| PLANNER | `local` for reproducibility. Leave unset to use xAI when `XAI_API_KEY` is present, or set `xai` |
+| XAI_API_KEY | Server secret manager only, never in Vite variables or source |
+| XAI_MODEL | Optional override for `grok-4.7` |
 
 Use a single instance. Ephemeral storage loses accounts and carts. Multiple replicas would also split the in-process chat state. Proxy `Authorization` and POST bodies unchanged, disable buffering for event streams and allow at least 90 seconds for tracking. Keep loopback access on the same application port so Genie's MCP client can call the service. Configure a rate limit at the edge for auth, evaluation accounts and chat, with enough room for the evaluator. Avoid showing tokens in logs. Do not enable publicly accessible paid inference without spending limits. Use synthetic data for this exercise.
 

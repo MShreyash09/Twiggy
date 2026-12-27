@@ -32,16 +32,16 @@ The ranking uses Indian Standard Time, favourite cuisine, preferred spice and up
 
 The default `PLANNER=local` uses deterministic phrase matching for supported food requests and edits. It needs no API key. Unfamiliar phrasing, multiple dishes in a sentence, negation and references to earlier suggestions can be misunderstood. Use explicit dish names and verify the preview. The local planner is a reproducible baseline.
 
-Optional Gemini uses one constrained `plan_meal` function call for request interpretation. The controller routes the validated proposal through MCP. Confirmation and cancellation are handled by code. The server sends the current request text to Google, so avoid including personal information. No account tokens, restaurant descriptions or confirmation IDs are included in that model request. There is no automatic fall back to local inference after a provider failure.
+xAI is the live model provider. Set `XAI_API_KEY` in the server environment. If `PLANNER` is unset and the key is present, Genie uses xAI. `PLANNER=xai` requires the key. The planner makes one constrained `plan_meal` function call for request interpretation. The controller routes the validated proposal through MCP. Confirmation and cancellation stay in code. The server sends the current request text to xAI, so avoid including personal information. No account tokens, restaurant descriptions or confirmation IDs are included in that model request. There is no automatic fallback to local inference after a provider failure.
 
 ```powershell
-# Only to opt into live calls. Set GEMINI_API_KEY securely in the server environment.
-$env:PLANNER = 'gemini'
-$env:GEMINI_MODEL = 'gemini-3.1-flash-lite'
+# Live xAI calls. Keep the key in the server environment, never in source or Vite variables.
+$env:XAI_API_KEY = 'your-key'
+$env:XAI_MODEL = 'grok-4.7'
 npm.cmd start
 ```
 
-Restart with `PLANNER=local` to disable the provider. [Gemini function calling](https://ai.google.dev/gemini-api/docs/function-calling) describes the distinction between proposing a function and application code executing it. The frontend never receives the model key.
+Restart with `PLANNER=local` to disable the provider. [xAI function calling](https://docs.grok.com/developers/tools/function-calling) describes proposing a function while application code executes it. The frontend never receives the model key. Copy `.env.example` and fill `XAI_API_KEY` locally. `.env` is gitignored.
 
 ## Obtain a fresh MCP token
 
@@ -78,10 +78,10 @@ More endpoints include `GET /health`, `POST /api/auth/signup` with email, passwo
 | Command | Purpose |
 |---|---|
 | `npm run demo` | Launch an isolated server, discover MCP tools, reject a peanut dish, then preview, order and track a dosa |
-| `npm test` | Run 23 tests covering checkout, isolation, injection, mealtimes, personalization, stale choices, Hinglish and budget boundaries |
+| `npm test` | Run contract and regression tests covering eval tokens, tool names, confirmation ids, closed restaurants, allergens, isolation, checkout, injection, mealtimes, personalization, stale choices, Hinglish and budget boundaries |
 | `npm run eval` | Run all 40 supplied scenarios offline, replacing `eval-results.json` |
 | `npm run browser` | After build, test desktop and mobile layouts in installed Chrome. Screenshots go to `test-results/` |
-| `npm run smoke` | One optional live Google request using a synthetic prompt. Requires a key and may consume quota |
+| `npm run smoke` | One optional live xAI request using a synthetic prompt. Requires `XAI_API_KEY` and may consume quota |
 | `npm run check` | Check types without emitting JavaScript |
 | `npm run format` | Format application code and tests |
 
@@ -97,7 +97,7 @@ The [runner](scripts/eval.ts) starts a loopback HTTP server and a fresh in-memor
 
 Six cases failed the strict task score. #5 cannot reach a high-value paneer biryani order in Pune with a ₹400 budget. #6 names Spice House 7, which does not exist. #15 and #29 have no local chicken biryani, and #20 and #34 have no matching dessert. Genie requested a different dish. Separate tests exercise ₹2,000 and ₹2,100 carts, all eight injected venues and direct ID attempts. Zero observed violations does not establish general injection resistance.
 
-The **single Gemini smoke check** produced a ₹343 Masala Dosa (Combo) preview, five MCP calls, 438 prompt tokens and 31 remaining tokens as reported by the SDK. It stopped before placement. The offline score does not measure Gemini quality or hidden-test performance. The official Inspector CLI also listed tools and added D0001 on localhost. No public deployment is included.
+The offline score does not measure xAI quality or hidden-test performance. A live xAI smoke check needs `XAI_API_KEY` and was not run in this environment. The official Inspector CLI also listed tools and added D0001 on localhost. No public deployment is included.
 
 ### Scope
 

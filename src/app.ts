@@ -12,6 +12,8 @@ import { handleMcp } from './mcp/server.ts'
 import { connect } from './mcp/client.ts'
 import { Genie, emptyUsage, type Conversation } from './agent/genie.ts'
 import { LocalPlanner, type Planner } from './agent/planner.ts'
+import { XaiPlanner } from './agent/xai.ts'
+import { GeminiPlanner } from './agent/gemini.ts'
 import {
   tools,
   loginSchema,
@@ -71,7 +73,11 @@ export async function start(options: Settings = {}) {
   })
   app.use(express.json({ limit: '32kb' }))
   app.get('/health', (_req, res) =>
-    res.json({ ok: true, planner: planner instanceof LocalPlanner ? 'local' : 'gemini' }),
+    res.json({
+      ok: true,
+      planner:
+        planner instanceof XaiPlanner ? 'xai' : planner instanceof GeminiPlanner ? 'gemini' : 'local',
+    }),
   )
   app.use(['/api/auth', '/api/eval/token'], (req, res, next) => {
     const ip = req.ip ?? 'local'

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { start, user } from './harness.ts'
-import { GeminiPlanner } from '../src/agent/gemini.ts'
-if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY required')
+import { XaiPlanner } from '../src/agent/xai.ts'
+if (!process.env.XAI_API_KEY) throw new Error('XAI_API_KEY required')
 const server = await start({
-  planner: new GeminiPlanner(process.env.GEMINI_API_KEY, process.env.GEMINI_MODEL),
+  planner: new XaiPlanner(process.env.XAI_API_KEY, process.env.XAI_MODEL),
 })
 try {
   const a = await user(server.url, { allergens: ['peanut'], budget: 500 })

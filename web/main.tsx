@@ -231,7 +231,7 @@ function App() {
           <div className="chatbar row spread">
             <span className="row">
               <span className="dot" />
-              Genie {mode === 'gemini' ? '· Gemini' : '· Local'}
+              Genie {mode === 'xai' ? '· xAI' : mode === 'gemini' ? '· Gemini' : '· Local'}
             </span>
             {turns.length > 0 && (
               <button
