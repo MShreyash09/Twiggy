@@ -178,6 +178,9 @@ function App() {
           turn.result = event.reply
           turn.answer = event.reply.text
           if (event.reply.order) track(event.reply.order)
+          // “yes” and similar commands never call the planner, so keep the last served badge.
+          if (!/^(yes|haan|ha|han|no|nope|nahi|stop|cancel)$/i.test(ask.replace(/[.!?]+$/, '')))
+            setMode(event.usage.planner === 'local' ? 'local' : 'xai')
         }
         draw()
       })

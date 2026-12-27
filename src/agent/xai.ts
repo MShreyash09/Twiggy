@@ -22,7 +22,7 @@ export class XaiPlanner implements Planner {
     private key: string,
     private model = 'grok-4.7',
     private request: typeof fetch = fetch,
-    private baseUrl = 'https://api.x.ai/v1',
+    private baseUrl = 'https://api.grok.com/v1',
   ) {}
   async plan(text: string, history: Turn[] = []) {
     const { $schema, additionalProperties, ...parameters } = z.toJSONSchema(planSchema)
