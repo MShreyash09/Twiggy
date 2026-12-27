@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-A simulated food ordering assistant for six Indian cities. A browser chat and external MCP clients share one checkout implementation. TypeScript, Express 5, the official MCP SDK, SQLite, Zod, React and Vite. No payment or physical delivery is involved.
+A simulated food ordering assistant for six Indian cities. A browser chat and external MCP clients share one checkout implementation. TypeScript, Express 5, the official MCP SDK, Postgres (embedded PGlite locally), Zod, React and Vite. No payment or physical delivery is involved.
 
 [Architecture and trust boundaries](ARCHITECTURE.md) · [Guided code tour and interview practice](docs/WALKTHROUGH.md) · [Per-case results](eval-results.json) · [Deployment](docs/DEPLOY.md)
 

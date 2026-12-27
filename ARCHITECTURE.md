@@ -1,6 +1,6 @@
 # How Twiggy Genie works
 
-The three components run in one Node process for a single-machine demo. The web agent is a real HTTP MCP client. It goes through the same protocol as Inspector. The MCP server and REST routes call the same in-process commerce functions. This keeps the policy in one place and avoids a separate internal REST hop.
+The three components run in one Node process, either a local server or a serverless function on the published host. The web agent is a real HTTP MCP client. It goes through the same protocol as Inspector. The MCP server and REST routes call the same in-process commerce functions. This keeps the policy in one place and avoids a separate internal REST hop.
 
 ```mermaid
 flowchart LR
@@ -14,7 +14,7 @@ flowchart LR
     R --> D
     D --> K[Catalog and checkout]
     K --> G[Policy functions]
-    K --> S[(SQLite)]
+    K --> S[(Postgres / PGlite)]
     S --> T[Status simulator]
     T -->|SSE| V
 ```
@@ -75,7 +75,7 @@ stateDiagram-v2
     Ordered --> Cart: clear lines and invalidate IDs
 ```
 
-SQLite `BEGIN IMMEDIATE` ensures another writer cannot slip a cart edit between checking and committing. Within one synchronous transaction, placement looks up the owner-scoped unexpired ID, reloads the live menu and prices, repeats policy checks, compares the snapshot and either rotates the ID or creates an order, clears the cart and invalidates authorization. The simultaneous-request test gets one 200 and one 409. A lost success response should be reconciled using `track_order` before starting another purchase.
+Cart edits, previews and placement each lock the owner's `users` row with `SELECT … FOR UPDATE`, so another writer cannot slip a cart edit between checking and committing. Within one transaction, placement looks up the owner-scoped unexpired ID, reloads the live menu and prices, repeats policy checks, compares the snapshot and either rotates the ID or creates an order, clears the cart and invalidates authorization. The simultaneous-request test gets one 200 and one 409. A lost success response should be reconciled using `track_order` before starting another purchase.
 
 ## Data and simulation choices
 
@@ -97,6 +97,6 @@ The controller keeps at most three distinct choices for the next turn. When a us
 
 The strongest defense against restaurant instructions is to exclude free-text descriptions while seeding. This removes eight hostile strings before any model or tool sees them. Gemini receives the user's current message and a planning schema only. It has no credentials, checkout function, SQL access or restaurant data. Even a compromised planner can propose an unwanted cart edit, so preview and business checks are essential. [OWASP's prompt injection guide](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) discusses separating untrusted content and validating actions.
 
-These checks assume that structured dataset values are correct. They cannot detect mislabeled ingredients or every natural-language restriction. The exact request interpreter is less capable than unrestricted dialogue. Multi-turn memory consists of the actual cart, pending state and filters, plus a single-line repeat from the latest order. Session state is process-local and pruned after an hour of inactivity. Restarting loses pending chat state and requires another preview. SQLite still contains expiry-checked external MCP approvals. A multi-instance deployment would need shared session state and a transactional database suitable for concurrent writers.
+These checks assume that structured dataset values are correct. They cannot detect mislabeled ingredients or every natural-language restriction. The exact request interpreter is less capable than unrestricted dialogue. Multi-turn memory consists of the actual cart, pending state and filters, plus a single-line repeat from the latest order. Chat state and its per-chat lock are stored in the `conversations` table and pruned after an hour of inactivity, so a reply can reach a different instance from the preview. The auth rate limit is still counted per process.
 
 Use a single persistent instance for the demo. Before opening paid inference to public traffic, apply per-user and upstream quotas. The public evaluation endpoint intentionally issues fresh users. The basic IP throttle and JSON size cap do not constitute production abuse protection. Real commerce would also need independent payment authorization, retention controls, operational monitoring and reconciliation.

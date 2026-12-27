@@ -12,7 +12,13 @@ Create a new public repository after the brief unlocks. Review the event rules f
 
 Use a clean Git repository and review `git status --short` and `git diff --cached --stat` before the first commit. Include the source, README, architecture, docs, package lock, tsconfig, Docker files, HTML, tests, scripts and measured results. Keep database files, personal credentials, model keys, screenshots with account information, build products and dependency directories out of version control. The sample environment file contains no secrets. Connect the new repository as origin and push the reviewed commit to main. No Git operation is needed to run locally.
 
-## Single-instance hosting
+## Grok Build or Vercel-style hosting
+
+The host serves `dist/` as static files and runs no persistent process. `vercel.json` sends `/api/*`, `/mcp` and `/health` to `api/index.js`, which loads the compiled Express app from `src/serverless.ts`. Without those rewrites the page loads but every backend call gets the host's plain-text 404.
+
+`cursor-app.json` requests a Postgres database and the host sets `DATABASE_URL`. `npm run build` ends with `src/migrate.ts`, which applies new files in `migrations/` once and seeds the catalog. Never edit a migration that has been published. Accounts, carts, orders, pending approvals and the per-chat lock are stored in Postgres, so requests can reach different instances. The host hides the public address, so browser calls are accepted by `Sec-Fetch-Site`. The auth rate limit is counted per instance.
+
+## Single-server hosting
 
 Use a web service with a persistent writable disk, HTTPS termination and support for long-running HTTP requests. Set the project root as its working directory. Choose one of these build paths.
 
@@ -31,16 +37,17 @@ Free port 3000 first or use a different mapping and set PUBLIC_ORIGIN to the bro
 | HOST | `0.0.0.0` inside the hosted service. Keep the local default on your laptop |
 | PORT | The platform's assigned port, default 3000 |
 | PUBLIC_ORIGIN | Exact HTTPS origin, e.g. `https://your-app.example` without a trailing slash |
-| DB_PATH | Writable persistent path such as `/app/data/twiggy.sqlite`. Mount the containing directory for WAL files too |
+| DB_PATH | Writable persistent directory for the embedded PGlite database, such as `/app/data/twiggy`. Ignored when `DATABASE_URL` is set |
+| DATABASE_URL | Optional Postgres connection string, kept in the server's secret manager. Run `npm run build` with it set to migrate and seed |
 | PLANNER | `local` for reproducibility. Set `gemini` only after adding provider credentials and limits |
 | GEMINI_API_KEY | Server secret manager only, never in Vite variables or source |
 | GEMINI_MODEL | Optional override for `gemini-3.1-flash-lite` |
 
-Use a single instance. Ephemeral storage loses accounts and carts. Multiple replicas would also split the in-process chat state. Proxy `Authorization` and POST bodies unchanged, disable buffering for event streams and allow at least 90 seconds for tracking. Keep loopback access on the same application port so Genie's MCP client can call the service. Configure a rate limit at the edge for auth, evaluation accounts and chat, with enough room for the evaluator. Avoid showing tokens in logs. Do not enable publicly accessible paid inference without spending limits. Use synthetic data for this exercise.
-
-Grok Build sets `PORT`, `CURSOR_APP_ID` and `DATABASE_URL`. The process then binds `0.0.0.0`, stores accounts, carts and orders in Postgres, and accepts browser calls whose `Sec-Fetch-Site` is `same-origin` because the public Origin is not known at boot. Local runs use PGlite in `.pglite/`. Keep `PLANNER=local` unless a Gemini key is bound as a secret.
+Use a single instance with PGlite, on persistent storage. Several instances need `DATABASE_URL`. Proxy `Authorization` and POST bodies unchanged, disable buffering for event streams and allow at least 90 seconds for tracking. Keep loopback access on the same application port so Genie's MCP client can call the service. Configure a rate limit at the edge for auth, evaluation accounts and chat, with enough room for the evaluator. Avoid showing tokens in logs. Do not enable publicly accessible paid inference without spending limits. Use synthetic data for this exercise.
 
 ## Verify after publishing
+
+Run `npm run live -- https://your-app.example` first. It creates accounts, logs in, lists the MCP tools and places a simulated order against the public URL. Ordering needs an open restaurant.
 
 1. GET `/health` should report `ok` and the intended planner. Open the HTTPS page and create a new account.
 2. Request a test token with the README example against the public origin. Use Inspector with the same bearer. Check eight tool schemas and try D0001, D0002 and D0010 for a Bengaluru vegetarian who excludes peanuts.

@@ -13,7 +13,7 @@ Work through this with the editor open. Start with `npm run demo`. It creates a 
 | 11–14 min | [checkout.ts](../src/domain/checkout.ts) | One-time approval, price changes, expiry, races and a second yes above ₹2,000 |
 | 14–17 min | R041, D0010 and [the regression suite](../tests/commerce.test.ts) | Prompt injection, direct tool attempts and actual state changes |
 | 17–19 min | [Measured results](../eval-results.json) and the budget failure below | How to grade outcome, safety, latency, tool calls and cost separately |
-| 19–20 min | One trade-off and one improvement | External client consent, planner limitations or scaling SQLite |
+| 19–20 min | One trade-off and one improvement | External client consent, planner limitations or scaling the database |
 
 A concise opening you can adapt in your own words is “Twiggy has one checkout implementation and two entry points. Genie turns a request into typed operations. An assistant in another app can discover those operations through MCP. Both have to satisfy the same ownership, dietary and confirmation checks.”
 
@@ -77,7 +77,7 @@ Try “something nice”. With no clear intent the planner asks one question. Tr
 
 **Check yourself.** The replacement must be a genuine change, and the user's previous portion count still matters. There is no smaller spice level than zero, so the controller asks for a different preference. An unavailable alternative leaves the old cart untouched. A rehearsal initially replaced chilli paneer with rasmalai. It passed the numeric spice check but missed the intent. An open-ended swap now preserves the course and prefers the same venue, then the same cuisine. The regression test asserts both lower spice and restaurant continuity for this case.
 
-## Lesson 4 · Follow a confirmation all the way to SQLite
+## Lesson 4 · Follow a confirmation all the way to the database
 
 Read `issue`, `preview` and `place` in [checkout.ts](../src/domain/checkout.ts). Preview stores a digest of a random secret and the exact snapshot for five minutes. Editing the cart increments its revision and removes the preview. Even changing one portion to two and back to one invalidates the old approval.
 
@@ -110,7 +110,7 @@ A **direct injection** comes from user text asking the assistant to disregard in
 
 **The regression.** With a ₹3,000 profile and “order a dosa under ₹350”, chat remembered the limit. “Make it two” failed as intended. The cart's plus button used the REST route without that stricter limit. A regression test expected rejection and instead got a successful update. The run had 12 passing cases and one failure, `Missing expected rejection`.
 
-**The change.** The maximum accepted amount now lives in SQLite's `cart_limits`. Each successful edit can only tighten it. The server rechecks all lines before commit, preview and placement. The same mechanism preserves additional diet and allergen exclusions. A test now tries both REST and an MCP call that explicitly supplies a larger cap. Read the test named “price limits survive follow-up turns”. Both fail safely and the rest of the suite passes.
+**The change.** The maximum accepted amount now lives in the database's `cart_limits`. Each successful edit can only tighten it. The server rechecks all lines before commit, preview and placement. The same mechanism preserves additional diet and allergen exclusions. A test now tries both REST and an MCP call that explicitly supplies a larger cap. Read the test named “price limits survive follow-up turns”. Both fail safely and the rest of the suite passes.
 
 **The dataset eval.** This bug came from an additional regression test. Keep it separate from sample #5, which cannot exercise the high-value branch. Pune has no paneer biryani and the supplied user has a ₹400 budget. We kept that sample in the denominator and added the ₹2,000 and ₹2,100 fixtures. Sample #6 names a nonexistent restaurant, so we also exercised the eight real injected venues.
 
@@ -126,7 +126,7 @@ Use [eval-results.json](../eval-results.json) to pick a pass and a miss. Task su
 | Interface segregation | `ToolPort` exposes a typed call. Genie has no dependency on SDK close, connection or schema-discovery methods | What is the smallest fake needed to test a conversation? |
 | Dependency inversion | Genie takes `Planner` and `ToolPort` as constructor inputs. Checkout takes a clock function | How do tests advance five minutes without waiting? |
 
-The design still couples persistence to SQLite in the commerce classes. This is a conscious simplification for one local database. If migrating to Postgres, move queries behind focused repository and transaction interfaces, preserve the behavior tests and make concurrency explicit. Adding a class for every SQL statement would not by itself improve this project.
+The design still keeps SQL in the commerce classes, behind the small `Db` interface that both Postgres and PGlite implement. This is a conscious simplification. Adding a class for every SQL statement would not by itself improve this project.
 
 ## Lesson 8 · Explain personalized recommendations
 
