@@ -16,7 +16,7 @@ npm.cmd run build
 npm.cmd start
 ```
 
-Open [Twiggy Genie](http://127.0.0.1:3000). On macOS or Linux use `npm` in place of `npm.cmd`. `npm run build` writes the UI to `dist/` and the server to `build/`, then `npm start` runs that compiled server. After a frontend or server change, rebuild. The initial database is `data/twiggy.sqlite`. Restarting preserves accounts, orders and carts. Guest access uses a disposable evaluation account. Sign in → Create an account saves reusable credentials. The city button opens preferences. Saving a profile clears the cart and pending preview.
+Open [Twiggy Genie](http://127.0.0.1:3000). On macOS or Linux use `npm` in place of `npm.cmd`. `npm run build` writes the UI to `dist/` and the server to `build/`, then `npm start` runs that compiled server. After a frontend or server change, rebuild. The initial local database is `.pglite/`. Restarting preserves accounts, orders and carts. Guest access uses a disposable evaluation account. Sign in → Create an account saves reusable credentials. The city button opens preferences. Saving a profile clears the cart and pending preview.
 
 **Two-minute demo.** Keep Bengaluru and vegetarian, set the budget to ₹1,000 and exclude peanuts. Type “order chilli paneer”, expand the tool trace, then say “make it two” and “swap the paneer for something less spicy”. Check the new total and say “yes”. Watch status updates or say “cancel my order” during the first 30 seconds and answer “yes”. Try “make it two” with an empty cart to see a clarifying question.
 

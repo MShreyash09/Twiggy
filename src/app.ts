@@ -49,7 +49,7 @@ function stream(res: Response) {
 }
 
 export async function start(options: Settings = {}) {
-  const db = openStore(options.file ?? ':memory:')
+  const db = await openStore(options.file ?? ':memory:')
   const now = options.now ?? Date.now
   const accounts = new Accounts(db, now)
   const catalog = new Catalog(db, now)
@@ -101,33 +101,39 @@ export async function start(options: Settings = {}) {
     const body = loginSchema.parse(req.body)
     res.json(await accounts.login(body.email, body.password))
   })
-  app.use(['/api', '/mcp'], (req, res, next) => {
-    const token = /^Bearer ([A-Za-z0-9_-]+)$/i.exec(req.get('Authorization') ?? '')?.[1] ?? ''
-    res.locals.auth = { token, user: accounts.resolve(token) }
-    next()
+  app.use(['/api', '/mcp'], async (req, res, next) => {
+    try {
+      const token = /^Bearer ([A-Za-z0-9_-]+)$/i.exec(req.get('Authorization') ?? '')?.[1] ?? ''
+      res.locals.auth = { token, user: await accounts.resolve(token) }
+      next()
+    } catch (err) {
+      next(err)
+    }
   })
   app.post('/mcp', (req, res) => handleMcp(req, res, res.locals.auth.user, ops))
   app.all('/mcp', (_req, res) => {
     res.set('Allow', 'POST').sendStatus(405)
   })
   app.get('/api/profile', (_req, res) => res.json(res.locals.auth.user.profile))
-  app.put('/api/profile', (req, res) => {
+  app.put('/api/profile', async (req, res) => {
     const profile = profileSchema.parse(req.body)
     const { token, user }: Auth = res.locals.auth
-    accounts.update(user, profile)
+    await accounts.update(user, profile)
     sessions.delete(digest(token))
     res.json(profile)
   })
-  app.post('/api/auth/logout', (_req, res) => {
+  app.post('/api/auth/logout', async (_req, res) => {
     const { token } = res.locals.auth
-    accounts.logout(token)
+    await accounts.logout(token)
     sessions.delete(digest(token))
     res.sendStatus(204)
   })
   function rest(name: Tool) {
-    return (req: Request, res: Response) => {
+    return async (req: Request, res: Response) => {
       const args = req.method === 'GET' ? req.params : (req.body ?? {})
-      res.json(tools[name].output.parse(ops[name](res.locals.auth.user, tools[name].input.parse(args))))
+      res.json(
+        tools[name].output.parse(await ops[name](res.locals.auth.user, tools[name].input.parse(args))),
+      )
     }
   }
   app.post('/api/restaurants/search', rest('search_restaurants'))
@@ -139,24 +145,26 @@ export async function start(options: Settings = {}) {
   app.get('/api/orders/latest', rest('track_order'))
   app.get('/api/orders/:order_id', rest('track_order'))
   app.post('/api/orders/cancel', rest('cancel_order'))
-  app.get('/api/orders/:order_id/events', (req, res) => {
+  app.get('/api/orders/:order_id/events', async (req, res) => {
     const { user, token }: Auth = res.locals.auth
     const id = z.uuid().parse(req.params.order_id)
-    let last = checkout.track(user, id)
+    let last = await checkout.track(user, id)
     const push = stream(res)
     push(last)
     if (['DELIVERED', 'CANCELLED'].includes(last.status)) return void res.end()
     const timer = setInterval(() => {
-      try {
-        const order = checkout.track(accounts.resolve(token), id)
-        if (order.status !== last.status) {
-          push(order)
-          last = order
+      void (async () => {
+        try {
+          const order = await checkout.track(await accounts.resolve(token), id)
+          if (order.status !== last.status) {
+            push(order)
+            last = order
+          }
+          if (['DELIVERED', 'CANCELLED'].includes(last.status)) res.end()
+        } catch {
+          res.end()
         }
-        if (['DELIVERED', 'CANCELLED'].includes(last.status)) res.end()
-      } catch {
-        res.end()
-      }
+      })()
     }, 1000)
     res.on('close', () => clearInterval(timer))
   })
@@ -240,7 +248,7 @@ export async function start(options: Settings = {}) {
       const done = new Promise<void>((resolve) => server.close(() => resolve()))
       server.closeAllConnections()
       await done
-      db.close()
+      await db.close()
     },
   }
 }

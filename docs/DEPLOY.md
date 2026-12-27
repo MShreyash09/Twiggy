@@ -38,7 +38,7 @@ Free port 3000 first or use a different mapping and set PUBLIC_ORIGIN to the bro
 
 Use a single instance. Ephemeral storage loses accounts and carts. Multiple replicas would also split the in-process chat state. Proxy `Authorization` and POST bodies unchanged, disable buffering for event streams and allow at least 90 seconds for tracking. Keep loopback access on the same application port so Genie's MCP client can call the service. Configure a rate limit at the edge for auth, evaluation accounts and chat, with enough room for the evaluator. Avoid showing tokens in logs. Do not enable publicly accessible paid inference without spending limits. Use synthetic data for this exercise.
 
-Grok Build sets `PORT` and `CURSOR_APP_ID`. The process then binds `0.0.0.0`, stores SQLite under `/tmp/twiggy/` unless `DB_PATH` is set, and accepts browser calls whose `Sec-Fetch-Site` is `same-origin` because the public Origin is not known at boot. Disk on that host is ephemeral, so accounts and carts reset when the server restarts. Keep `PLANNER=local` unless a Gemini key is bound as a secret.
+Grok Build sets `PORT`, `CURSOR_APP_ID` and `DATABASE_URL`. The process then binds `0.0.0.0`, stores accounts, carts and orders in Postgres, and accepts browser calls whose `Sec-Fetch-Site` is `same-origin` because the public Origin is not known at boot. Local runs use PGlite in `.pglite/`. Keep `PLANNER=local` unless a Gemini key is bound as a secret.
 
 ## Verify after publishing
 
