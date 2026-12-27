@@ -109,6 +109,7 @@ test('chat keeps working when xAI fails, times out or the limit is reached', asy
   const failed = await a.chat('order chilli paneer')
   assert.equal(failed.reply.outcome, 'preview')
   assert.equal(failed.usage.planner, 'local')
+  assert.equal(failed.fallback?.status, 429)
   assert.equal(calls.length, 1)
   status = 200
   hang = true

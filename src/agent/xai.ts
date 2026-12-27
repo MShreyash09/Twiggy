@@ -102,8 +102,9 @@ Never mention allergy safety, ingredients or anything the result does not show. 
       signal: AbortSignal.timeout(10000),
     })
     if (!response.ok) {
-      const error = new Error('xAI request failed') as Error & { status?: number }
+      const error = new Error('xAI request failed') as Error & { status?: number; detail?: string }
       error.status = response.status
+      error.detail = await failureDetail(response)
       throw error
     }
     return (await response.json()) as {
@@ -126,5 +127,26 @@ Never mention allergy safety, ingredients or anything the result does not show. 
       input: body.usage?.input_tokens ?? 0,
       output: body.usage?.output_tokens ?? 0,
     }
+  }
+}
+
+async function failureDetail(response: Response) {
+  try {
+    const body = (await response.json()) as {
+      code?: string
+      error?: string | { code?: string; message?: string }
+      message?: string
+    }
+    const detail =
+      body.code ??
+      (typeof body.error === 'string' ? body.error : (body.error?.code ?? body.error?.message)) ??
+      body.message ??
+      ''
+    return String(detail)
+      .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+      .replace(/xai-[A-Za-z0-9_-]+/g, '[redacted]')
+      .slice(0, 160)
+  } catch {
+    return ''
   }
 }

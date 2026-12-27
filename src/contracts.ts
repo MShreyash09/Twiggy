@@ -202,4 +202,9 @@ export type Reply = { text: string; outcome: Outcome; cart?: Cart; order?: Order
 export type ChatEvent =
   | { type: 'tool'; tool: Tool; ok: boolean; ms: number }
   | { type: 'text'; text: string }
-  | { type: 'done'; reply: Reply; usage: Usage }
+  | {
+      type: 'done'
+      reply: Reply
+      usage: Usage
+      fallback?: { name: string; status?: number; detail?: string }
+    }

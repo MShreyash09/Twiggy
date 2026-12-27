@@ -97,7 +97,17 @@ export async function createApp(options: Settings = {}) {
   app.use(express.json({ limit: '32kb' }))
   app.get('/health', async (_req, res) => {
     await db.query('SELECT 1')
-    res.json({ ok: true, planner: planner instanceof XaiPlanner ? 'xai' : 'local' })
+    let llmUsageStatus: 'ok' | 'missing' = 'ok'
+    try {
+      await db.query('SELECT 1 FROM llm_usage LIMIT 1')
+    } catch {
+      llmUsageStatus = 'missing'
+    }
+    res.json({
+      ok: true,
+      planner: planner instanceof XaiPlanner ? 'xai' : 'local',
+      llmUsage: llmUsageStatus,
+    })
   })
   app.use(['/api/auth', '/api/eval/token'], (req, res, next) => {
     const ip = req.ip ?? 'local'
@@ -210,7 +220,14 @@ export async function createApp(options: Settings = {}) {
           emit({ type: 'text', text: part })
           await delay(12)
         }
-        emit({ type: 'done', reply, usage: agent.usage })
+        emit({
+          type: 'done',
+          reply,
+          usage: agent.usage,
+          ...(guarded instanceof GuardedPlanner && guarded.lastFailure
+            ? { fallback: guarded.lastFailure }
+            : {}),
+        })
       } finally {
         await mcp.close()
       }
