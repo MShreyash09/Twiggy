@@ -48,10 +48,12 @@ export class Accounts {
         [email],
       )
     )[0]
-    const [salt, hash] = String(row?.password ?? 'unknown:').split(':')
+    const stored = row?.password ?? ''
+    const [salt, hash] = stored.includes(':') ? stored.split(':') : ['unknown', '']
     const key = await derive(password, salt)
+    const expected = Buffer.from(hash, 'hex')
     requireRule(
-      row && timingSafeEqual(key, Buffer.from(hash, 'hex')),
+      row && stored && expected.length === key.length && timingSafeEqual(key, expected),
       'LOGIN',
       'Incorrect email or password.',
       401,

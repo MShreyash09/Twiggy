@@ -1,5 +1,6 @@
 import { start } from './app.ts'
 import {
+  chatIpLimit,
   evalTokenIpLimit,
   llmDailyLimit,
   llmUserHourlyLimit,
@@ -18,6 +19,7 @@ const server = await start({
   llmDailyLimit: llmDailyLimit(),
   llmUserHourlyLimit: llmUserHourlyLimit(),
   evalTokenIpLimit: evalTokenIpLimit(),
+  chatIpLimit: chatIpLimit(),
 })
 console.log(`Twiggy Genie at ${server.url} · ${planner ? 'xAI' : 'local'} planner`)
 for (const signal of ['SIGTERM', 'SIGINT'])

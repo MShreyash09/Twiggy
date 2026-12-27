@@ -44,7 +44,8 @@ Free port 3000 first or use a different mapping and set PUBLIC_ORIGIN to the bro
 | XAI_MODEL | Optional override for `grok-4.7` |
 | XAI_DAILY_LIMIT | xAI calls allowed per day across all users, default 1000 |
 | XAI_USER_HOURLY_LIMIT | xAI calls allowed per user per hour, default 40 |
-| EVAL_TOKEN_IP_LIMIT | Evaluation tokens allowed per IP per hour, default 60 |
+| EVAL_TOKEN_IP_LIMIT | Evaluation tokens allowed per IP per hour, default 300 |
+| CHAT_IP_LIMIT | Chat messages allowed per IP per hour, default 1200 |
 
 Use a single instance with PGlite, on persistent storage. Several instances need `DATABASE_URL`. Proxy `Authorization` and POST bodies unchanged, disable buffering for event streams and allow at least 90 seconds for tracking. Keep loopback access on the same application port so Genie's MCP client can call the service. Configure a rate limit at the edge for auth, evaluation accounts and chat, with enough room for the evaluator. Avoid showing tokens in logs. Do not enable publicly accessible paid inference without spending limits. Use synthetic data for this exercise.
 

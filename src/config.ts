@@ -22,4 +22,5 @@ export const llmDailyLimit = (env = process.env) => whole(env.XAI_DAILY_LIMIT, 1
 export const llmUserHourlyLimit = (env = process.env) =>
   whole(env.XAI_USER_HOURLY_LIMIT, 40, 'XAI_USER_HOURLY_LIMIT')
 export const evalTokenIpLimit = (env = process.env) =>
-  whole(env.EVAL_TOKEN_IP_LIMIT, 60, 'EVAL_TOKEN_IP_LIMIT')
+  whole(env.EVAL_TOKEN_IP_LIMIT, 300, 'EVAL_TOKEN_IP_LIMIT')
+export const chatIpLimit = (env = process.env) => whole(env.CHAT_IP_LIMIT, 1200, 'CHAT_IP_LIMIT')

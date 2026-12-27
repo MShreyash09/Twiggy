@@ -39,6 +39,47 @@ test('eval token stays open and a per-IP cap returns 429 with Retry-After', asyn
     await limited.close()
   }
 })
+test('a spoofed forwarded address does not open a new eval-token bucket', async () => {
+  const limited = await start({ evalTokenIpLimit: 1 })
+  try {
+    const body = { diet: 'veg', city: 'Bengaluru' }
+    const first = await fetch(limited.url + '/api/eval/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.10' },
+      body: JSON.stringify(body),
+    })
+    assert.equal(first.status, 200)
+    const second = await fetch(limited.url + '/api/eval/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.11' },
+      body: JSON.stringify(body),
+    })
+    assert.equal(second.status, 429)
+  } finally {
+    await limited.close()
+  }
+})
+test('forty parallel eval tokens succeed under the default hourly cap', async () => {
+  const open = await start({ evalTokenIpLimit: 300 })
+  try {
+    const body = JSON.stringify({ diet: 'veg', city: 'Bengaluru' })
+    const replies = await Promise.all(
+      Array.from({ length: 40 }, () =>
+        fetch(open.url + '/api/eval/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        }),
+      ),
+    )
+    assert.equal(
+      replies.every((reply) => reply.status === 200),
+      true,
+    )
+  } finally {
+    await open.close()
+  }
+})
 test('eval token counts stay in the database across server starts', async () => {
   const file = mkdtempSync(join(tmpdir(), 'twiggy-eval-'))
   const body = { diet: 'veg', city: 'Bengaluru' }
@@ -52,6 +93,33 @@ test('eval token counts stay in the database across server starts', async () => 
     assert.ok(Number(blocked.headers.get('Retry-After')) > 0)
   } finally {
     await second.close()
+  }
+})
+test('chat shares a per-IP cap and a retired password cannot log in', async () => {
+  const limited = await start({ chatIpLimit: 1 })
+  try {
+    const guest = await user(limited.url)
+    assert.equal((await guest.chat('hello')).reply.outcome, 'clarify')
+    const blocked = await request(limited.url, '/api/chat', guest.token, { text: 'hello again' })
+    assert.equal(blocked.status, 429)
+    assert.ok(Number(blocked.headers.get('Retry-After')) > 0)
+    await json(limited.url, '/api/auth/signup', undefined, {
+      email: 'retired@example.com',
+      password: 'long-enough-pass',
+      profile: { diet: 'veg', city: 'Bengaluru' },
+    })
+    await limited.db.run('UPDATE users SET password=NULL WHERE email=$1', ['retired@example.com'])
+    assert.equal(
+      (
+        await request(limited.url, '/api/auth/login', undefined, {
+          email: 'retired@example.com',
+          password: 'long-enough-pass',
+        })
+      ).status,
+      401,
+    )
+  } finally {
+    await limited.close()
   }
 })
 test('eval token creates a fresh user and works as the MCP bearer', async () => {

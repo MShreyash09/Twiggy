@@ -39,8 +39,15 @@ type Settings = {
   llmDailyLimit?: number
   llmUserHourlyLimit?: number
   evalTokenIpLimit?: number
+  chatIpLimit?: number
 }
 type Auth = { user: User; token: string }
+// Prefer the host-set client address. Ignore a caller-supplied X-Forwarded-For.
+function clientIp(req: Request) {
+  const platform = req.get('x-vercel-forwarded-for') || req.get('x-real-ip')
+  const value = platform?.split(',')[0]?.trim()
+  return value || req.socket.remoteAddress || 'local'
+}
 function originAllowed(req: Request, origin: string, localUrl?: string, publicOrigin?: string) {
   if (origin === publicOrigin) return true
   if (localUrl && [localUrl, localUrl.replace('127.0.0.1', 'localhost')].includes(origin)) return true
@@ -68,7 +75,8 @@ export async function createApp(options: Settings = {}) {
   const planner = options.planner ?? new LocalPlanner()
   const conversations = new Conversations(db, now)
   const llmUsage = new LlmUsage(db, now, options.llmDailyLimit, options.llmUserHourlyLimit)
-  const evalLimit = options.evalTokenIpLimit ?? 60
+  const evalLimit = options.evalTokenIpLimit ?? 300
+  const chatLimit = options.chatIpLimit ?? 1200
   const rateLimit = new RateLimit(db, now)
   const attempts = new Map<string, { reset: number; count: number }>()
   const app = express()
@@ -84,7 +92,6 @@ export async function createApp(options: Settings = {}) {
     return listening
   }
   app.disable('x-powered-by')
-  if (process.env.NODE_ENV === 'production' || process.env.CURSOR_APP_ID) app.set('trust proxy', 1)
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
@@ -105,7 +112,7 @@ export async function createApp(options: Settings = {}) {
     res.json({ ok: true, planner: planner instanceof XaiPlanner ? 'xai' : 'local' })
   })
   app.use('/api/auth', (req, res, next) => {
-    const ip = req.ip ?? 'local'
+    const ip = clientIp(req)
     const nowMs = now()
     for (const [key, value] of attempts) if (value.reset <= nowMs) attempts.delete(key)
     const bucket = attempts.get(ip) ?? { reset: nowMs + 60000, count: 0 }
@@ -114,7 +121,7 @@ export async function createApp(options: Settings = {}) {
     next()
   })
   app.post('/api/eval/token', async (req, res) => {
-    const hit = await rateLimit.hit('eval:' + (req.ip ?? 'local'), evalLimit)
+    const hit = await rateLimit.hit('eval:' + clientIp(req), evalLimit)
     if (!hit.ok) {
       res.set('Retry-After', String(hit.retryAfter))
       throw new RuleError('LIMIT', 'Too many evaluation tokens from this address. Try again later.', 429)
@@ -199,6 +206,11 @@ export async function createApp(options: Settings = {}) {
     res.sendStatus(204)
   })
   app.post('/api/chat', async (req, res) => {
+    const hit = await rateLimit.hit('chat:' + clientIp(req), chatLimit)
+    if (!hit.ok) {
+      res.set('Retry-After', String(hit.retryAfter))
+      throw new RuleError('LIMIT', 'Too many chat messages from this address. Try again later.', 429)
+    }
     const { text } = z.strictObject({ text: z.string().trim().min(1).max(600) }).parse(req.body)
     const { token, user }: Auth = res.locals.auth
     const { state, save } = await conversations.begin(digest(token))

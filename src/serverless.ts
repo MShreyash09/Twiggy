@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createApp } from './app.ts'
 import {
+  chatIpLimit,
   evalTokenIpLimit,
   llmDailyLimit,
   llmUserHourlyLimit,
@@ -18,6 +19,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       llmDailyLimit: llmDailyLimit(),
       llmUserHourlyLimit: llmUserHourlyLimit(),
       evalTokenIpLimit: evalTokenIpLimit(),
+      chatIpLimit: chatIpLimit(),
     })
     const { app } = await ready
     app(req, res)

@@ -31,15 +31,11 @@ The ranking uses Indian Standard Time, favourite cuisine, preferred spice and up
 
 ## Test logins
 
-Guest access needs no account. The page creates a disposable evaluation user. For MCP clients, `POST /api/eval/token` with a JSON profile returns `{"token":"…"}` and also creates a fresh user.
+There is no shared demo password.
 
-A dedicated dummy account on the live site:
-
-| Email | Password | Profile |
-|---|---|---|
-| `twiggy.readme.demo@example.com` | `TwiggyDemo-fAX9FzoiqoqPSGd2` | Bengaluru, vegetarian, peanut allergy, budget ₹500 |
-
-This password is only for that demo account. It is an ordinary user with no special privileges. Sign in on the live site, or `POST /api/auth/login` with the same email and password. The published site does not include this README.
+1. Guest access is automatic. Open [the live site](https://twiggy-genie.apps.grok.bot) or `http://127.0.0.1:3000`. Do not sign in. Type a request such as “order a masala dosa”. The page creates a disposable guest and shows a preview. Reply “yes” only if you want to place that simulated order.
+2. To keep an account, choose Sign in, then Create an account. Use any unused email and a password of 10–128 characters, then save the profile. The same email and password sign in later. `POST /api/auth/signup` with `email`, `password` and a nested `profile` does the same thing.
+3. For MCP, `POST /api/eval/token` with a JSON profile such as `{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}` returns `{"token":"…"}` and creates a fresh user. Send `Authorization: Bearer <token>` to `/mcp`. The steps under Obtain a fresh MCP token use that token.
 
 ## Planners
 
@@ -47,7 +43,7 @@ Without an xAI key, the local planner uses deterministic phrase matching for sup
 
 xAI is the live model provider. Set `XAI_API_KEY` in the server environment. If `PLANNER` is unset and the key is present, Genie uses xAI. `PLANNER=local` keeps xAI off. A missing key, provider error, timeout or usage limit falls back to the local planner so chat still answers. The planner makes up to two calls per message. The first is a constrained `plan_meal` function call that interprets the request using the last six turns. For a food result, a second call writes an opening line above the facts. Code still writes the prices, delivery address and approval prompt, and handles placing and cancelling. [wording.ts](src/agent/wording.ts) discards model text that includes unknown numbers, allergy claims or order status.
 
-The server sends xAI the current message, recent chat, the dish list and the result shown. It leaves out the delivery address, account tokens, restaurant descriptions and confirmation IDs. Users should avoid typing personal information, and the page says that xAI processes messages when that planner is on. The limits are 40 xAI calls per user per hour and 1,000 per day overall, counted in the database. `XAI_USER_HOURLY_LIMIT` and `XAI_DAILY_LIMIT` change those caps. Past a cap, chat uses the local planner. `POST /api/eval/token` stays open and allows 60 tokens per IP per hour, also counted in the database. `EVAL_TOKEN_IP_LIMIT` changes that cap. A refused mint returns 429 and `Retry-After`. Live xAI replies are still unconfirmed.
+The server sends xAI the current message, recent chat, the dish list and the result shown. It leaves out the delivery address, account tokens, restaurant descriptions and confirmation IDs. Users should avoid typing personal information, and the page says that xAI processes messages when that planner is on. The limits are 40 xAI calls per user per hour and 1,000 per day overall, counted in the database. `XAI_USER_HOURLY_LIMIT` and `XAI_DAILY_LIMIT` change those caps. Past a cap, chat uses the local planner. `POST /api/eval/token` stays open and allows 300 tokens per IP per hour, also counted in the database. `EVAL_TOKEN_IP_LIMIT` changes that cap. Chat allows 1,200 messages per IP per hour. `CHAT_IP_LIMIT` changes that cap. A refused request returns 429 and `Retry-After`. Live xAI replies are still unconfirmed.
 
 ```powershell
 # Live xAI calls. Keep the key in the server environment, never in source or Vite variables.
