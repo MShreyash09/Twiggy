@@ -122,3 +122,28 @@ test('chat keeps working when xAI fails, times out or the limit is reached', asy
   assert.equal((await a.chat('order chilli paneer')).reply.outcome, 'preview')
   assert.equal(calls.length, 0)
 })
+test('a per-user xAI cap falls back to the local planner', async () => {
+  const capped = await start({
+    planner: new XaiPlanner(
+      'test-key',
+      'grok-4.7',
+      fetch,
+      'http://127.0.0.1:' + (model.address() as AddressInfo).port,
+    ),
+    llmUserHourlyLimit: 1,
+    llmDailyLimit: 1000,
+  })
+  try {
+    status = 200
+    plan = { action: 'find', query: 'Chilli Paneer' }
+    line = 'Here is a chilli paneer preview.'
+    const a = await user(capped.url)
+    const first = await a.chat('order chilli paneer')
+    assert.equal(first.usage.planner, 'grok-4.7')
+    const second = await a.chat('order chilli paneer')
+    assert.equal(second.reply.outcome, 'preview')
+    assert.equal(second.usage.planner, 'local')
+  } finally {
+    await capped.close()
+  }
+})

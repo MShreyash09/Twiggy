@@ -1,5 +1,8 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { start, user, request, json } from '../scripts/harness.ts'
 import { connect } from '../src/mcp/client.ts'
 import { tools } from '../src/contracts.ts'
@@ -22,6 +25,35 @@ before(async () => {
 })
 after(async () => app.close())
 
+test('eval token stays open and a per-IP cap returns 429 with Retry-After', async () => {
+  const limited = await start({ evalTokenIpLimit: 2 })
+  try {
+    const body = { diet: 'veg', city: 'Bengaluru' }
+    assert.equal((await request(limited.url, '/api/eval/token', undefined, body)).status, 200)
+    assert.equal((await request(limited.url, '/api/eval/token', undefined, body)).status, 200)
+    const blocked = await request(limited.url, '/api/eval/token', undefined, body)
+    assert.equal(blocked.status, 429)
+    assert.ok(Number(blocked.headers.get('Retry-After')) > 0)
+    assert.equal((await blocked.json()).code, 'LIMIT')
+  } finally {
+    await limited.close()
+  }
+})
+test('eval token counts stay in the database across server starts', async () => {
+  const file = mkdtempSync(join(tmpdir(), 'twiggy-eval-'))
+  const body = { diet: 'veg', city: 'Bengaluru' }
+  const first = await start({ file, evalTokenIpLimit: 1 })
+  assert.equal((await request(first.url, '/api/eval/token', undefined, body)).status, 200)
+  await first.close()
+  const second = await start({ file, evalTokenIpLimit: 1 })
+  try {
+    const blocked = await request(second.url, '/api/eval/token', undefined, body)
+    assert.equal(blocked.status, 429)
+    assert.ok(Number(blocked.headers.get('Retry-After')) > 0)
+  } finally {
+    await second.close()
+  }
+})
 test('eval token creates a fresh user and works as the MCP bearer', async () => {
   const profile = { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 500 }
   const first = await json(app.url, '/api/eval/token', undefined, profile)

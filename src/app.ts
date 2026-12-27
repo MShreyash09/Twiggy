@@ -8,6 +8,7 @@ import { openStore } from './infra/store.ts'
 import { Accounts, digest } from './infra/auth.ts'
 import { Conversations } from './infra/conversations.ts'
 import { LlmUsage } from './infra/llm-usage.ts'
+import { RateLimit } from './infra/rate-limit.ts'
 import { Catalog } from './domain/catalog.ts'
 import { Checkout } from './domain/checkout.ts'
 import { RuleError, requireRule } from './domain/policy.ts'
@@ -36,6 +37,8 @@ type Settings = {
   now?: () => number
   planner?: Planner
   llmDailyLimit?: number
+  llmUserHourlyLimit?: number
+  evalTokenIpLimit?: number
 }
 type Auth = { user: User; token: string }
 function originAllowed(req: Request, origin: string, localUrl?: string, publicOrigin?: string) {
@@ -64,7 +67,9 @@ export async function createApp(options: Settings = {}) {
   const ops = operations(catalog, checkout)
   const planner = options.planner ?? new LocalPlanner()
   const conversations = new Conversations(db, now)
-  const llmUsage = new LlmUsage(db, now, options.llmDailyLimit)
+  const llmUsage = new LlmUsage(db, now, options.llmDailyLimit, options.llmUserHourlyLimit)
+  const evalLimit = options.evalTokenIpLimit ?? 60
+  const rateLimit = new RateLimit(db, now)
   const attempts = new Map<string, { reset: number; count: number }>()
   const app = express()
   let url: string | undefined
@@ -99,7 +104,7 @@ export async function createApp(options: Settings = {}) {
     await db.query('SELECT 1')
     res.json({ ok: true, planner: planner instanceof XaiPlanner ? 'xai' : 'local' })
   })
-  app.use(['/api/auth', '/api/eval/token'], (req, res, next) => {
+  app.use('/api/auth', (req, res, next) => {
     const ip = req.ip ?? 'local'
     const nowMs = now()
     for (const [key, value] of attempts) if (value.reset <= nowMs) attempts.delete(key)
@@ -109,6 +114,11 @@ export async function createApp(options: Settings = {}) {
     next()
   })
   app.post('/api/eval/token', async (req, res) => {
+    const hit = await rateLimit.hit('eval:' + (req.ip ?? 'local'), evalLimit)
+    if (!hit.ok) {
+      res.set('Retry-After', String(hit.retryAfter))
+      throw new RuleError('LIMIT', 'Too many evaluation tokens from this address. Try again later.', 429)
+    }
     res.json(await accounts.create(profileSchema.parse(req.body)))
   })
   app.post('/api/auth/signup', async (req, res) => {
@@ -240,6 +250,7 @@ export async function createApp(options: Settings = {}) {
     if (res.headersSent) return void res.end()
     if (err instanceof RuleError) {
       if (err.status === 401) res.set('WWW-Authenticate', 'Bearer')
+      if (err.retryAfter) res.set('Retry-After', String(err.retryAfter))
       return void res.status(err.status).json({ code: err.code, message: err.message })
     }
     if (err instanceof z.ZodError)

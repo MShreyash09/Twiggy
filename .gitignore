@@ -14,4 +14,6 @@ output/
 output/*.zip
 *.log
 problem statement.txt
+# Tracked for GitHub; omitted from the published upload.
+README.md
 twiggy_genie_v1 dataset/*.csv

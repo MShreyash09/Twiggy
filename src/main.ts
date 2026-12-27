@@ -1,5 +1,11 @@
 import { start } from './app.ts'
-import { llmDailyLimit, plannerFromEnv, publicOrigin } from './config.ts'
+import {
+  evalTokenIpLimit,
+  llmDailyLimit,
+  llmUserHourlyLimit,
+  plannerFromEnv,
+  publicOrigin,
+} from './config.ts'
 
 const env = process.env
 const planner = plannerFromEnv()
@@ -10,6 +16,8 @@ const server = await start({
   origin: publicOrigin(),
   planner,
   llmDailyLimit: llmDailyLimit(),
+  llmUserHourlyLimit: llmUserHourlyLimit(),
+  evalTokenIpLimit: evalTokenIpLimit(),
 })
 console.log(`Twiggy Genie at ${server.url} · ${planner ? 'xAI' : 'local'} planner`)
 for (const signal of ['SIGTERM', 'SIGINT'])

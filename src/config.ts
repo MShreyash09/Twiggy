@@ -13,8 +13,13 @@ export function plannerFromEnv(env = process.env): Planner | undefined {
   )
 }
 export const publicOrigin = (env = process.env) => env.PUBLIC_ORIGIN?.replace(/\/$/, '')
-export const llmDailyLimit = (env = process.env) => {
-  const limit = Number(env.XAI_DAILY_LIMIT || 1000)
-  if (!Number.isInteger(limit) || limit < 0) throw new Error('XAI_DAILY_LIMIT must be a whole number.')
+const whole = (value: string | undefined, fallback: number, name: string) => {
+  const limit = Number(value || fallback)
+  if (!Number.isInteger(limit) || limit < 0) throw new Error(`${name} must be a whole number.`)
   return limit
 }
+export const llmDailyLimit = (env = process.env) => whole(env.XAI_DAILY_LIMIT, 1000, 'XAI_DAILY_LIMIT')
+export const llmUserHourlyLimit = (env = process.env) =>
+  whole(env.XAI_USER_HOURLY_LIMIT, 40, 'XAI_USER_HOURLY_LIMIT')
+export const evalTokenIpLimit = (env = process.env) =>
+  whole(env.EVAL_TOKEN_IP_LIMIT, 60, 'EVAL_TOKEN_IP_LIMIT')

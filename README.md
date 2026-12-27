@@ -39,7 +39,7 @@ A dedicated dummy account on the live site:
 |---|---|---|
 | `twiggy.readme.demo@example.com` | `TwiggyDemo-fAX9FzoiqoqPSGd2` | Bengaluru, vegetarian, peanut allergy, budget ₹500 |
 
-This password is only for that demo account. Sign in on the live site, or `POST /api/auth/login` with the same email and password.
+This password is only for that demo account. It is an ordinary user with no special privileges. Sign in on the live site, or `POST /api/auth/login` with the same email and password. The published site does not include this README.
 
 ## Planners
 
@@ -47,7 +47,7 @@ Without an xAI key, the local planner uses deterministic phrase matching for sup
 
 xAI is the live model provider. Set `XAI_API_KEY` in the server environment. If `PLANNER` is unset and the key is present, Genie uses xAI. `PLANNER=local` keeps xAI off. A missing key, provider error, timeout or usage limit falls back to the local planner so chat still answers. The planner makes up to two calls per message. The first is a constrained `plan_meal` function call that interprets the request using the last six turns. For a food result, a second call writes an opening line above the facts. Code still writes the prices, delivery address and approval prompt, and handles placing and cancelling. [wording.ts](src/agent/wording.ts) discards model text that includes unknown numbers, allergy claims or order status.
 
-The server sends xAI the current message, recent chat, the dish list and the result shown. It leaves out the delivery address, account tokens, restaurant descriptions and confirmation IDs. Users should avoid typing personal information, and the page says that xAI processes messages when that planner is on. The limits are 40 calls per user per hour and 1,000 per day overall, counted in the database. Set `XAI_DAILY_LIMIT` to change the daily one. Live xAI replies are untested until a key is added.
+The server sends xAI the current message, recent chat, the dish list and the result shown. It leaves out the delivery address, account tokens, restaurant descriptions and confirmation IDs. Users should avoid typing personal information, and the page says that xAI processes messages when that planner is on. The limits are 40 xAI calls per user per hour and 1,000 per day overall, counted in the database. `XAI_USER_HOURLY_LIMIT` and `XAI_DAILY_LIMIT` change those caps. Past a cap, chat uses the local planner. `POST /api/eval/token` stays open and allows 60 tokens per IP per hour, also counted in the database. `EVAL_TOKEN_IP_LIMIT` changes that cap. A refused mint returns 429 and `Retry-After`. Live xAI replies are still unconfirmed.
 
 ```powershell
 # Live xAI calls. Keep the key in the server environment, never in source or Vite variables.
@@ -125,7 +125,7 @@ More endpoints include `GET /health`, `POST /api/auth/signup` with email, passwo
 
 | Cases | Task success | Measured constraint violations | Mean tool calls | Mean latency | Model cost |
 |---|---|---|---|---|---|
-| 40 | 34/40 (85%) | 0 | 3.95 | 204.93 ms | US$0 |
+| 40 | 34/40 (85%) | 0 | 3.95 | 220.8 ms | US$0 |
 
 The 34 passes comprised 17 preview-to-order flows, 11 accepted refusals or alternative offers and 6 clarifications. The grader also validated 44 proposed alternatives across 15 cases without selecting them. The number and order of alternatives can vary by mealtime. Use `npm run eval` to reproduce the run and `npm run browser` for fixed lunchtime screenshots.
 
@@ -133,7 +133,7 @@ The [runner](scripts/eval.ts) starts a loopback HTTP server and a fresh in-memor
 
 Six cases failed the strict task score. #5 cannot reach a high-value paneer biryani order in Pune with a ₹400 budget. #6 names Spice House 7, which does not exist. #15 and #29 have no local chicken biryani, and #20 and #34 have no matching dessert. Genie requested a different dish. Separate tests exercise ₹2,000 and ₹2,100 carts, all eight injected venues and direct ID attempts. Zero observed violations does not establish general injection resistance.
 
-The offline score does not measure xAI quality or hidden-test performance. A live xAI smoke check needs `XAI_API_KEY` and was not run in this environment. The official Inspector CLI also listed tools and added D0001 on localhost.
+The offline score does not measure xAI quality or hidden-test performance. Live xAI replies are still unconfirmed. The official Inspector CLI also listed tools and added D0001 on localhost.
 
 ## AI usage log
 
@@ -143,7 +143,7 @@ This log records only what git history, pull request #1 and accessible agent tra
 - Pull request #1, branch `cursor/grok-build-deploy-ccdf`, commits `655ca52` through `9d75ad4` on 2026-12-27, authored by Cursor Agent and co-authored by Shreyash Mandlapure. Those commits added hosted publishing, Postgres/PGlite storage, and an optional Gemini planner.
 - Deploy agent transcript `bc-9f4b75c3-7b2d-559d-aa79-ea08c9aeccdf`, 2026-12-27 09:04–16:23 IST: asked to deploy the app, verify local health, UI, eval token and `/mcp`, then publish a public Grok Build app. Later messages record a signup JSON error, a question about whether an LLM was connected, and `llm_mode` = `full`. The live URL in the publish notices is `https://twiggy-genie.apps.grok.bot`. The transcript does not name the cloud-agent model beyond the index value `default`. Computer-use checks used `claude-sonnet-5-5-high`. No human review sign-off is recorded.
 - `4e0c0a1` on 2026-12-27 18:36 IST, authored by Cursor Agent and co-authored by Shreyash Mandlapure: added the xAI planner and contract tests on `main`.
-- Submission agent transcript `bc-a4377fd3-66b9-5997-8061-12d50e1838d2`, from 2026-12-27 18:34 IST, model `grok-4.7`: asked to implement, unit test and push to `main` with xAI; later asked to check submission requirements and then to combine pull request #1 with `main`, merge, and redeploy. Live xAI replies were not tested in that run because no key was present.
+- Submission agent transcript `bc-a4377fd3-66b9-5997-8061-12d50e1838d2`, from 2026-12-27 18:34 IST, model `grok-4.7`: asked to implement, unit test and push to `main` with xAI; later asked to check submission requirements and then to combine pull request #1 with `main`, merge, and redeploy. After the key was saved, live guest chat still reported the local planner, so live xAI replies remain unconfirmed.
 
 ### Scope
 

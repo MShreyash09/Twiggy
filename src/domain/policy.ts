@@ -5,6 +5,7 @@ export class RuleError extends Error {
     public code: string,
     message: string,
     public status = 409,
+    public retryAfter?: number,
   ) {
     super(message)
   }
